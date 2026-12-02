@@ -17,9 +17,9 @@ TESTED = [c for c in config.CRISIS_LABELS if c not in config.DESCRIPTION_ONLY_CR
 SERIES = {"mean": "Average of the five pairs", **{p: config.PAIR_LABELS[p] for p in config.TWINS.values()}}
 
 
-def read_inputs():
+def read_inputs(spec):
     """Weekly gaps and the crisis label of each week in both windows; description-only crisis weeks are dropped."""
-    measures = pd.read_csv(config.TABLES_DIR / config.TVP_MEASURES_FILE.format(level=LEVEL, lag=config.TVP_MAIN_LAG),
+    measures = pd.read_csv(config.TABLES_DIR / config.TVP_MEASURES_FILE.format(level=LEVEL, spec=spec),
                            index_col="date", parse_dates=True)
     weeks = pd.read_csv(config.PROCESSED_DIR / config.CRISIS_WEEKS_FILE, parse_dates=["date"])
     periods = weeks.pivot(index="date", columns="window", values="period").reindex(measures.index)
@@ -128,10 +128,14 @@ def full_period_gap(measures):
         row |= {"static_gap": static.gap[name], "static_ci_low": static.ci_low[name],
                 "static_ci_high": static.ci_high[name], "static_p": static.p_value[name]}
         rows.append(row)
-    return pd.DataFrame(rows)
+    table = pd.DataFrame(rows)
+    is_pair = table.series != SERIES["mean"]
+    for col in ["p_nw_52"] + [f"p_block{b}" for b in config.GAP_BLOCK_LENGTHS]:
+        table.loc[is_pair, f"{col}_holm"] = multipletests(table.loc[is_pair, col], method="holm")[1]
+    return table
 
 
-def plot_shifts(d):
+def plot_shifts(d, spec):
     fig, ax = plt.subplots(figsize=(7, 3.4))
     ax.hist(d, bins=40, color=C["parent"], edgecolor="white", linewidth=0.6)
     ax.axvline(d[0], color=C["ink"], lw=1.4)
@@ -146,18 +150,20 @@ def plot_shifts(d):
     ax.tick_params(colors=C["ink_secondary"], labelsize=8, length=3)
     ax.set_xlabel("D(k): mean gap in shifted crisis weeks minus calm weeks (pp)", fontsize=8, color=C["ink_secondary"])
     ax.set_ylabel("Number of shifts k", fontsize=8, color=C["ink_secondary"])
-    ax.set_title(f"Circular calendar shifts, average of the five pairs ({len(d)} shifts)\n", loc="left", fontsize=9,
+    ax.set_title(f"Circular calendar shifts, average of the five pairs, {config.TVP_SPECS[spec]} ({len(d)} shifts)\n",
+                 loc="left", fontsize=9,
                  color=C["ink"])
     config.FIGURES_DIR.mkdir(parents=True, exist_ok=True)
-    stem = f"{config.CRISIS_TEST_FIGURE}_{LEVEL}_lag{config.TVP_MAIN_LAG}"
+    stem = f"{config.CRISIS_TEST_FIGURE}_{LEVEL}_{spec}"
     for ext in ("png", "pdf"):
         fig.savefig(config.FIGURES_DIR / f"{stem}.{ext}", dpi=200, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     return stem
 
 
-def main():
-    measures, periods = read_inputs()
+def run_spec(spec):
+    """All tests for one TVP-VAR specification; returns its line of the specification summary."""
+    measures, periods = read_inputs(spec)
     main_period = periods[config.CRISIS_WINDOW_MAIN]
     crisis = crisis_indicator(main_period)
 
@@ -166,7 +172,7 @@ def main():
         row, d = run_tests(measures[f"delta_{name}"].to_numpy(), crisis)
         pairs.append({"series": label, **row})
         if name == "mean":
-            stem = plot_shifts(d)
+            stem = plot_shifts(d, spec)
             detectable = pd.DataFrame([detectable_effect(d)])
     pairs = pd.DataFrame(pairs)
     is_pair = pairs.series != SERIES["mean"]
@@ -177,18 +183,14 @@ def main():
     cases += [(f"Without {config.CRISIS_LABELS[c]}", crisis_indicator(main_period, dropped=c)) for c in TESTED]
     cases += [("Long windows", crisis_indicator(periods[config.CRISIS_WINDOW_ROBUST]))]
     summary = pd.DataFrame([{"test": name, **run_tests(delta_mean, cal)[0]} for name, cal in cases])
-
-    config.TABLES_DIR.mkdir(parents=True, exist_ok=True)
-    summary.to_csv(config.TABLES_DIR / config.CRISIS_TEST_SUMMARY_FILE.format(level=LEVEL, lag=config.TVP_MAIN_LAG),
-                   index=False)
-    pairs.to_csv(config.TABLES_DIR / config.CRISIS_TEST_PAIRS_FILE.format(level=LEVEL, lag=config.TVP_MAIN_LAG),
-                 index=False)
-    detectable.to_csv(config.TABLES_DIR / config.CRISIS_TEST_DETECTABLE_FILE.format(level=LEVEL, lag=config.TVP_MAIN_LAG),
-                      index=False)
     full_period = full_period_gap(measures)
-    full_period.to_csv(config.TABLES_DIR / config.ESG_GAP_FULL_PERIOD_FILE.format(level=LEVEL, lag=config.TVP_MAIN_LAG),
-                       index=False)
 
+    outputs = {config.CRISIS_TEST_SUMMARY_FILE: summary, config.CRISIS_TEST_PAIRS_FILE: pairs,
+               config.CRISIS_TEST_DETECTABLE_FILE: detectable, config.ESG_GAP_FULL_PERIOD_FILE: full_period}
+    for template, table in outputs.items():
+        table.to_csv(config.TABLES_DIR / template.format(level=LEVEL, spec=spec), index=False)
+
+    print(f"\n===== {config.TVP_SPECS[spec]} ({spec}) =====")
     print(f"T = {len(delta_mean)} weeks, {int(crisis.sum())} crisis, {int((crisis == 0).sum())} calm; "
           f"figure: output/figures/{stem}.png (+ .pdf)\n")
     cols = ["test", "D", "p_A", "p_A_no_short_shifts", "p_nw_auto", "nw_auto_lags", "p_nw_52"]
@@ -199,8 +201,21 @@ def main():
     print(pairs[cols].round(4).to_string(index=False))
     print("\nDetectable effect, D(k) of the average of the five pairs")
     print(detectable.round(4).to_string(index=False))
-    print(f"\nSECONDARY ANALYSIS: mean gap over the {len(delta_mean)} weeks, TVP-VAR(1), next to static Block 2")
+    print(f"\nSECONDARY ANALYSIS: mean gap over the {len(delta_mean)} weeks, next to static Block 2")
     print(full_period.round(4).T.to_string(header=False))
+
+    main_row = summary.iloc[0]
+    return {"specification": config.TVP_SPECS[spec], "tci_mean": measures.tci.mean(),
+            "delta_mean_full_period": full_period.loc[full_period.series == SERIES["mean"], "mean"].iloc[0],
+            "D": main_row.D, "p_A": main_row.p_A, "p_nw_52": main_row.p_nw_52}
+
+
+def main():
+    config.TABLES_DIR.mkdir(parents=True, exist_ok=True)
+    specs = pd.DataFrame([run_spec(spec) for spec in config.TVP_SPECS])
+    specs.to_csv(config.TABLES_DIR / config.TVP_SPEC_SUMMARY_FILE.format(level=LEVEL), index=False)
+    print("\n===== Specification summary =====")
+    print(specs.round(4).to_string(index=False))
 
 
 if __name__ == "__main__":

@@ -32,13 +32,29 @@ tvp_kappa1 <- 0.99
 tvp_kappa2 <- 0.96
 tvp_prior_weeks <- 104
 tvp_lags <- c(1, 2)
-tvp_main_lag <- 1
+# Dynamic specifications: the first is the main one, the others are robustness checks
+tvp_specs <- list(
+  lag1 = list(nlag = 1, mode = "tv_constant"),
+  lag2 = list(nlag = 2, mode = "tv_constant"),
+  lag1_package = list(nlag = 1, mode = "package")
+)
 tvp_lb_lags <- c(4, 10)
 crisis_weeks_file <- "crisis_weeks.csv"  # written by python/06_count_crisis_weeks.py
 crisis_window_main <- "short"
 description_only_crises <- "euro_debt"
 spike_sd <- 2  # a weekly rise in log RV above 2 standard deviations is a volatility spike
 spike_horizon <- 4  # weeks after a spike
+
+# Block 3, test B: crisis-calm gap under constant parameters (static VAR(4) of Block 2 as the null model)
+test_b_draws <- 999  # alpha * (B + 1) is an integer at 1%, 5% and 10%
+test_b_burn_in <- 100
+test_b_block <- 10  # moving blocks of residuals, as in the Block 2 bootstrap
+test_b_seed <- 20261202
+test_b_checkpoint_every <- 50
+
+# Block 3, robustness: rolling-window DY-2012, each window dated by its last week; the first length is the main one
+rolling_lag <- 1
+rolling_windows <- c(156, 104, 208)
 
 # Outputs
 var_lag_selection_file <- "var_lag_selection_%s.csv"
@@ -47,7 +63,7 @@ dy_static_twins_file <- "dy_static_twins_%s.csv"
 dy_static_robustness_file <- "dy_static_robustness_%s.csv"
 bootstrap_twins_file <- "bootstrap_twins_%s.csv"
 bootstrap_cross_shares_file <- "bootstrap_cross_shares_%s.csv"
-tvp_fit_file <- "tvp_var_fit_%s_lag%d.rds"
+tvp_fit_file <- "tvp_var_fit_%s_%s.rds"  # level, specification
 tvp_diag_summary_file <- "tvp_diag_summary_%s.csv"
 tvp_diag_equations_file <- "tvp_diag_equations_%s.csv"
 tvp_diag_unstable_file <- "tvp_diag_unstable_%s.csv"
@@ -55,4 +71,7 @@ tvp_lag_choice_file <- "tvp_lag_choice_%s.csv"
 tvp_lag_choice_equations_file <- "tvp_lag_choice_equations_%s.csv"
 tvp_bias_package_file <- "tvp_bias_package_%s.csv"
 tvp_bias_split_file <- "tvp_bias_split_%s.csv"
-tvp_measures_file <- "tvp_measures_%s_lag%d.csv"
+tvp_measures_file <- "tvp_measures_%s_%s.csv"
+test_b_checkpoint_file <- "test_b_draws_%s_B%d.rds"  # in data/processed, to resume an interrupted run
+test_b_results_file <- "test_b_results_%s_B%d.csv"
+rolling_measures_file <- "rolling_measures_%s_w%d.csv"  # level, window length

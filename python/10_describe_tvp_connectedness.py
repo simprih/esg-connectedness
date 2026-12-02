@@ -15,7 +15,7 @@ LEVEL = "price"
 
 def read_inputs():
     """Weekly TVP-VAR measures from R/09 and the crisis label of each week (main window)."""
-    measures = pd.read_csv(config.TABLES_DIR / config.TVP_MEASURES_FILE.format(level=LEVEL, lag=config.TVP_MAIN_LAG),
+    measures = pd.read_csv(config.TABLES_DIR / config.TVP_MEASURES_FILE.format(level=LEVEL, spec=config.TVP_MAIN_SPEC),
                            index_col="date", parse_dates=True)
     weeks = pd.read_csv(config.PROCESSED_DIR / config.CRISIS_WEEKS_FILE, parse_dates=["date"])
     weeks = weeks[weeks.window == config.CRISIS_WINDOW_MAIN].set_index("date")["period"]
@@ -57,7 +57,7 @@ def title(ax, text):
 
 def save(fig, name):
     config.FIGURES_DIR.mkdir(parents=True, exist_ok=True)
-    stem = f"{name}_{LEVEL}_lag{config.TVP_MAIN_LAG}"
+    stem = f"{name}_{LEVEL}_{config.TVP_MAIN_SPEC}"
     for ext in ("png", "pdf"):
         fig.savefig(config.FIGURES_DIR / f"{stem}.{ext}", dpi=200, bbox_inches="tight", facecolor="white")
     plt.close(fig)
@@ -69,7 +69,7 @@ def plot_tci(measures, spans):
     style(ax, spans, label_crises=True)
     ax.plot(measures.index, measures.tci, color=C["parent"], lw=1.4)
     ax.set_ylabel("TCI (%)", fontsize=8, color=C["ink_secondary"])
-    title(ax, f"Total connectedness index, TVP-VAR({config.TVP_MAIN_LAG}), H = 10\n")
+    title(ax, f"Total connectedness index, {config.TVP_SPECS[config.TVP_MAIN_SPEC]}, H = 10\n")
     return save(fig, config.TVP_FIGURES[0])
 
 
@@ -117,7 +117,7 @@ def crisis_calm_table(measures, period):
                      "crisis_weeks": int(crisis.sum()), "calm_weeks": int(calm.sum())})
     table = pd.DataFrame(rows)
     table.insert(3, "D", table.crisis - table.calm)
-    table.to_csv(config.TABLES_DIR / config.TVP_DELTA_CRISIS_FILE.format(level=LEVEL, lag=config.TVP_MAIN_LAG),
+    table.to_csv(config.TABLES_DIR / config.TVP_DELTA_CRISIS_FILE.format(level=LEVEL, spec=config.TVP_MAIN_SPEC),
                  index=False)
     return table
 

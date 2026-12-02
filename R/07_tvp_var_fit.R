@@ -17,11 +17,14 @@ standardized_errors <- function(fit, weeks) {
 summary_rows <- list()
 equation_rows <- list()
 unstable_rows <- list()
-for (p in tvp_lags) {
+for (spec in names(tvp_specs)) {
+  p <- tvp_specs[[spec]]$nlag
   t0 <- Sys.time()
-  fit <- tvp_var(x, p, tvp_kappa1, tvp_kappa2, tvp_prior_weeks, mode = "tv_constant")
+  fit <- tvp_var(x, p, tvp_kappa1, tvp_kappa2, tvp_prior_weeks, mode = tvp_specs[[spec]]$mode)
   seconds <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
-  saveRDS(fit, file.path(processed_dir, sprintf(tvp_fit_file, main_level, p)))
+  saveRDS(fit, file.path(processed_dir, sprintf(tvp_fit_file, main_level, spec)))
+  # Error diagnostics serve the lag choice, which compares the specifications with a time-varying constant
+  if (tvp_specs[[spec]]$mode != "tv_constant") next
 
   z <- standardized_errors(fit, kept)
   lb <- sapply(tvp_lb_lags, function(h) apply(z, 2, function(e) Box.test(e, lag = h, type = "Ljung-Box")$p.value))

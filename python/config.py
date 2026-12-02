@@ -17,15 +17,18 @@ CRISIS_FILE = ROOT / "config" / "crisis_periods.csv"
 CRISIS_COUNTS_FILE = "crisis_week_counts.csv"
 CRISIS_WEEKS_FILE = "crisis_weeks.csv"  # written by 06, read by the R scripts of Block 3
 FIGURES_DIR = ROOT / "output" / "figures"
-TVP_MEASURES_FILE = "tvp_measures_{level}_lag{lag}.csv"  # written by R/09
-TVP_DELTA_CRISIS_FILE = "tvp_delta_crisis_calm_{level}_lag{lag}.csv"
-TVP_FIGURES = ("tvp_tci", "tvp_from_ex_twin", "tvp_delta")  # saved as {name}_{level}_lag{lag}.png and .pdf
-CRISIS_TEST_SUMMARY_FILE = "crisis_test_summary_{level}_lag{lag}.csv"
-CRISIS_TEST_PAIRS_FILE = "crisis_test_pairs_{level}_lag{lag}.csv"
-CRISIS_TEST_FIGURE = "crisis_shift_test"  # saved as {name}_{level}_lag{lag}.png and .pdf
-CRISIS_TEST_DETECTABLE_FILE = "crisis_test_detectable_{level}_lag{lag}.csv"
-ESG_GAP_FULL_PERIOD_FILE = "esg_gap_full_period_{level}_lag{lag}.csv"
+TVP_MEASURES_FILE = "tvp_measures_{level}_{spec}.csv"  # written by R/09
+TVP_DELTA_CRISIS_FILE = "tvp_delta_crisis_calm_{level}_{spec}.csv"
+TVP_FIGURES = ("tvp_tci", "tvp_from_ex_twin", "tvp_delta")  # saved as {name}_{level}_{spec}.png and .pdf
+CRISIS_TEST_SUMMARY_FILE = "crisis_test_summary_{level}_{spec}.csv"
+CRISIS_TEST_PAIRS_FILE = "crisis_test_pairs_{level}_{spec}.csv"
+CRISIS_TEST_FIGURE = "crisis_shift_test"  # saved as {name}_{level}_{spec}.png and .pdf
+CRISIS_TEST_DETECTABLE_FILE = "crisis_test_detectable_{level}_{spec}.csv"
+ESG_GAP_FULL_PERIOD_FILE = "esg_gap_full_period_{level}_{spec}.csv"
+TVP_SPEC_SUMMARY_FILE = "tvp_spec_summary_{level}.csv"
 BOOTSTRAP_TWINS_FILE = "bootstrap_twins_{level}.csv"  # written by R/05
+ROLLING_MEASURES_FILE = "rolling_measures_{level}_w{window}.csv"  # written by R/13
+ROLLING_SUMMARY_FILE = "rolling_summary_{level}.csv"
 
 # MSCI exports: 6 metadata rows above the header, dates stored as text ("Sep 1, 2010")
 MSCI_HEADER_ROW = 6
@@ -54,7 +57,9 @@ TABLE_DIGITS = 3
 # Block 3: the TVP-VAR prior is trained on the first weeks, which are then excluded from every measure
 TVP_PRIOR_WEEKS = 104
 DESCRIPTION_ONLY_CRISES = ("euro_debt",)  # falls inside the prior training period
-TVP_MAIN_LAG = 1
+# Dynamic specifications (names as in R/00_setup.R): the first is the main one, the others are robustness checks
+TVP_SPECS = {"lag1": "TVP-VAR(1)", "lag2": "TVP-VAR(2)", "lag1_package": "TVP-VAR(1), package demeaning"}
+TVP_MAIN_SPEC = "lag1"
 CRISIS_WINDOW_MAIN = "short"
 CRISIS_WINDOW_ROBUST = "long"
 
@@ -68,6 +73,9 @@ GAP_BLOCK_LENGTHS = (52, 104)  # first = main, second = sensitivity
 GAP_BOOT_DRAWS = 9999
 GAP_BOOT_SEED = 20261106
 STATIC_BLOCK_LENGTH = 10  # main block length of the Block 2 bootstrap
+
+# Robustness (Block 3): rolling-window DY-2012, window lengths in weeks as in R/00_setup.R, the first is the main one
+ROLLING_WINDOWS = (156, 104, 208)
 
 TWINS = {"usa_esg": "usa", "europe_esg": "europe", "japan_esg": "japan", "em_esg": "em", "pxj_esg": "pxj"}
 PAIR_LABELS = {"usa": "USA", "europe": "Europe", "japan": "Japan", "em": "Emerging Markets", "pxj": "Pacific ex Japan"}

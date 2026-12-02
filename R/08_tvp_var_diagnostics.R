@@ -6,7 +6,7 @@ source("R/tvp_var.R")
 df <- read.csv(file.path(processed_dir, sprintf(weekly_log_rv_file, main_level)), check.names = FALSE)
 x <- zoo(as.matrix(df[, -1]), as.Date(df$date))
 kept <- (tvp_prior_weeks + 1):nrow(x)
-fits <- setNames(lapply(tvp_lags, function(p) readRDS(file.path(processed_dir, sprintf(tvp_fit_file, main_level, p)))),
+fits <- setNames(lapply(tvp_lags, function(p) readRDS(file.path(processed_dir, sprintf(tvp_fit_file, main_level, paste0("lag", p))))),
                  tvp_lags)
 
 # Log density of N(forecast, Q_{t-1}) at y_t, the covariance known before week t

@@ -75,3 +75,19 @@ tvp_measures_file <- "tvp_measures_%s_%s.csv"
 test_b_checkpoint_file <- "test_b_draws_%s_B%d.rds"  # in data/processed, to resume an interrupted run
 test_b_results_file <- "test_b_results_%s_B%d.csv"
 rolling_measures_file <- "rolling_measures_%s_w%d.csv"  # level, window length
+
+# Block 4: DCC(1,1) with constant-mean GARCH(1,1) margins on weekly returns, Gaussian quasi-maximum likelihood
+dcc_returns_scale <- 100  # returns in percent: raw log returns give variances too small for the optimizer
+dcc_check_starts <- list(c(0.05, 0.90), c(0.01, 0.80), c(0.02, 0.97))  # (a, b) starting points of the convergence check
+dcc_check_tolerance <- 1e-3
+dcc_lb_lags <- c(10, 20)
+dcc_cc_lags <- c(1, 5, 10)  # lags of the Engle-Sheppard constant correlation test
+dcc_cc_permutations <- 999
+dcc_seed <- 20261229
+dcc_cores <- 4
+dcc_fit_file <- "dcc_fit_%s.rds"
+dcc_garch_params_file <- "dcc_garch_params_%s.csv"
+dcc_corr_params_file <- "dcc_corr_params_%s.csv"
+dcc_diag_residuals_file <- "dcc_diag_residuals_%s.csv"
+dcc_diag_cc_test_file <- "dcc_diag_cc_test_%s.csv"
+dcc_diag_summary_file <- "dcc_diag_summary_%s.csv"

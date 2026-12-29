@@ -91,3 +91,9 @@ dcc_corr_params_file <- "dcc_corr_params_%s.csv"
 dcc_diag_residuals_file <- "dcc_diag_residuals_%s.csv"
 dcc_diag_cc_test_file <- "dcc_diag_cc_test_%s.csv"
 dcc_diag_summary_file <- "dcc_diag_summary_%s.csv"
+
+# Block 4: diversification gap; the main measure comes from the DCC of R/15, the others are robustness checks
+dcc_ar1_fit_file <- "dcc_fit_ar1_%s.rds"
+dcc_rolling_window <- 52
+dcc_std_residuals_file <- "dcc_std_residuals_%s.csv"  # GARCH residuals of the main fit, for the bootstrap of Python 17
+dcc_measures_file <- "dcc_measures_%s_%s.csv"  # level, specification (dcc, dcc_ar1, rolling)

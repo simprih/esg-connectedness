@@ -29,6 +29,14 @@ TVP_SPEC_SUMMARY_FILE = "tvp_spec_summary_{level}.csv"
 BOOTSTRAP_TWINS_FILE = "bootstrap_twins_{level}.csv"  # written by R/05
 ROLLING_MEASURES_FILE = "rolling_measures_{level}_w{window}.csv"  # written by R/13
 ROLLING_SUMMARY_FILE = "rolling_summary_{level}.csv"
+DCC_STD_RESIDUALS_FILE = "dcc_std_residuals_{level}.csv"  # written by R/16
+DCC_MEASURES_FILE = "dcc_measures_{level}_{spec}.csv"  # written by R/16
+DCC_TEST_SUMMARY_FILE = "dcc_test_summary_{level}.csv"
+DCC_TEST_PAIRS_FILE = "dcc_test_pairs_{level}.csv"
+DCC_TEST_SECONDARY_FILE = "dcc_test_secondary_{level}.csv"
+DCC_FULL_PERIOD_FILE = "dcc_full_period_{level}.csv"
+DCC_LONG_RUN_FILE = "dcc_long_run_gap_{level}.csv"
+DCC_FIGURE = "dcc_delta"  # saved as {name}_{level}.png and .pdf
 
 # MSCI exports: 6 metadata rows above the header, dates stored as text ("Sep 1, 2010")
 MSCI_HEADER_ROW = 6
@@ -76,6 +84,12 @@ STATIC_BLOCK_LENGTH = 10  # main block length of the Block 2 bootstrap
 
 # Robustness (Block 3): rolling-window DY-2012, window lengths in weeks as in R/00_setup.R, the first is the main one
 ROLLING_WINDOWS = (156, 104, 208)
+
+# Block 4: correlation measures (names as in R/16), the first is the main one, the others are robustness checks
+DCC_SPECS = {"dcc": "DCC", "dcc_ar1": "DCC, AR(1) mean", "rolling": "Rolling correlation, 52 weeks"}
+DCC_MAIN_SPEC = "dcc"
+DCC_LONG_RUN_BLOCKS = (10, 52)  # weeks; the first is the main one, as in the Block 2 bootstrap
+DCC_SECONDARY = {"delta_equity": "8 other equity indices", "delta_other": "7 other assets", "link": "ESG-parent correlation"}
 
 TWINS = {"usa_esg": "usa", "europe_esg": "europe", "japan_esg": "japan", "em_esg": "em", "pxj_esg": "pxj"}
 PAIR_LABELS = {"usa": "USA", "europe": "Europe", "japan": "Japan", "em": "Emerging Markets", "pxj": "Pacific ex Japan"}

@@ -33,10 +33,10 @@ def read_inputs(spec):
 
 
 def test_row(series, crisis):
-    """Crisis and calm means, calendar-shift and Newey-West tests, and the detectable effect."""
+    """Crisis and calm means, calendar-shift and Newey-West tests, and the critical value of |D|."""
     row, d = tests.run_tests(series, crisis)
     return {"crisis_mean": series[crisis == 1].mean(), "calm_mean": series[crisis == 0].mean(), **row,
-            "abs_threshold": tests.detectable_effect(d)["abs_threshold"]}
+            "abs_threshold": tests.critical_value(d)}
 
 
 def add_holm(table, is_pair, cols):
@@ -132,7 +132,8 @@ def main():
     cases = [("Main: average of 5 pairs, short windows", delta, crisis)]
     cases += [(f"Without {config.CRISIS_LABELS[c]}", delta, tests.crisis_indicator(main_period, dropped=c)) for c in tests.TESTED]
     cases += [("Long windows", delta, tests.crisis_indicator(periods[config.CRISIS_WINDOW_ROBUST]))]
-    cases += [(config.DCC_SPECS[s], m["delta_mean"].to_numpy(), crisis) for s, (m, _) in inputs.items() if s != config.DCC_MAIN_SPEC]
+    cases += [(config.DCC_SPECS[s], m["delta_mean"].to_numpy(), crisis)
+              for s, (m, _) in inputs.items() if s != config.DCC_MAIN_SPEC]
     summary = pd.DataFrame([{"test": name, "full_period_mean": s.mean(), **test_row(s, cal)} for name, s, cal in cases])
 
     pairs = pd.DataFrame([{"specification": spec, "series": p, **test_row(m[f"delta_{p}"].to_numpy(), crisis)}

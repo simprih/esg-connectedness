@@ -1,7 +1,9 @@
-# Block 3: TVP-VAR forecast accuracy by lag order, and where the bias of the forecast errors comes from.
+# Block 3: TVP-VAR forecast accuracy by lag order, where the bias of the forecast errors comes from, and what the error
+# convention after an unstable week changes.
 
 source("R/00_setup.R")
 source("R/tvp_var.R")
+source("R/var_bootstrap.R")
 
 df <- read.csv(file.path(processed_dir, sprintf(weekly_log_rv_file, main_level)), check.names = FALSE)
 x <- zoo(as.matrix(df[, -1]), as.Date(df$date))
@@ -9,21 +11,7 @@ kept <- (tvp_prior_weeks + 1):nrow(x)
 fits <- setNames(lapply(tvp_lags, function(p) readRDS(file.path(processed_dir, sprintf(tvp_fit_file, main_level, paste0("lag", p))))),
                  tvp_lags)
 
-# Log density of N(forecast, Q_{t-1}) at y_t, the covariance known before week t
-log_score <- function(fit, t) {
-  root <- chol(fit$Q_t[, , t - 1])
-  z <- backsolve(root, fit$errors[t, ], transpose = TRUE)
-  -0.5 * (length(z) * log(2 * pi) + 2 * sum(log(diag(root))) + sum(z^2))
-}
-
-standardized_errors <- function(fit, weeks) {
-  fit$errors[weeks, ] / t(sapply(weeks, function(t) sqrt(diag(fit$Q_t[, , t - 1]))))
-}
-
-lb_rejections <- function(fit, weeks) {
-  z <- standardized_errors(fit, weeks)
-  sapply(tvp_lb_lags, function(h) sum(apply(z, 2, function(e) Box.test(e, lag = h, type = "Ljung-Box")$p.value) < resid_lb_level))
-}
+lb_rejections <- function(fit, weeks) unname(colSums(ljung_box(standardized_errors(fit, weeks), tvp_lb_lags) < resid_lb_level))
 
 # 1. Forecast accuracy over the weeks after the prior training sample
 mse <- sapply(fits, function(f) colMeans(f$errors[kept, ]^2))
@@ -69,12 +57,43 @@ bias_split <- do.call(rbind, lapply(names(fits), function(p) {
   )
 }))
 
+# 3. Error convention after an unstable week: rejected coefficients (main, as the package) or retained ones
+all_specs <- c(tvp_specs, tvp_lag_choice_specs)
+tested <- crisis | calm
+
+# Accuracy, and average gap for the specifications that have one (the lag-choice fit has none)
+fit_summary <- function(fit, spec) {
+  gap <- if (spec %in% names(tvp_specs)) tvp_gaps(fit, kept, forecast_horizon)[, "mean"] else rep(NA_real_, length(kept))
+  list(mse = mean(fit$errors[kept, ]^2), log_score = mean(sapply(kept, function(t) log_score(fit, t))),
+       delta_mean = mean(gap[tested]), D = mean(gap[crisis]) - mean(gap[calm]), gap = gap[tested])
+}
+
+convention_row <- function(spec) {
+  s <- all_specs[[spec]]
+  fit <- readRDS(file.path(processed_dir, sprintf(tvp_fit_file, main_level, spec)))
+  # Without any unstable week the two conventions give the same model
+  retained <- if (fit$n_unstable == 0) fit else
+    tvp_var(x, s$nlag, tvp_kappa1, tvp_kappa2, tvp_prior_weeks, s$mode, error_coefs = "retained")
+  a <- fit_summary(fit, spec)
+  b <- fit_summary(retained, spec)
+  data.frame(
+    specification = spec, unstable_training = sum(fit$unstable[-kept]), unstable_after = sum(fit$unstable[kept]),
+    max_modulus_after = max(fit$modulus[kept]), mse = a$mse, mse_retained = b$mse,
+    log_score = a$log_score, log_score_retained = b$log_score, delta_mean = a$delta_mean,
+    delta_mean_retained = b$delta_mean, D = a$D, D_retained = b$D, max_gap_change = max(abs(a$gap - b$gap))
+  )
+}
+convention <- do.call(rbind, parallel_map(names(all_specs), convention_row, tvp_cores))
+
 dir.create(tables_dir, recursive = TRUE, showWarnings = FALSE)
 write.csv(lag_choice, file.path(tables_dir, sprintf(tvp_lag_choice_file, main_level)), row.names = FALSE)
 write.csv(lag_choice_equations, file.path(tables_dir, sprintf(tvp_lag_choice_equations_file, main_level)), row.names = FALSE)
 write.csv(bias_package, file.path(tables_dir, sprintf(tvp_bias_package_file, main_level)), row.names = FALSE)
 write.csv(bias_split, file.path(tables_dir, sprintf(tvp_bias_split_file, main_level)), row.names = FALSE)
+write.csv(convention, file.path(tables_dir, sprintf(tvp_error_convention_file, main_level)), row.names = FALSE)
 
 cat(sprintf("%d weeks after the prior: %d crisis weeks, %d calm weeks (%s windows)\n\n",
             length(kept), sum(crisis), sum(calm), crisis_window_main))
 print(lag_choice, row.names = FALSE, digits = 4)
+cat("\nForecast errors after an unstable week: rejected coefficients (main) and retained coefficients\n")
+print(convention, row.names = FALSE, digits = 4)

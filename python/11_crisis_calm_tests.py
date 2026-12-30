@@ -87,11 +87,9 @@ def run_tests(delta, crisis):
     return row, d
 
 
-def detectable_effect(d):
-    """Quantiles of D(k), and the |D| above which the two-sided calendar-shift test rejects."""
-    a = config.TEST_ALPHA
-    low, high = np.quantile(d, [a / 2, 1 - a / 2])
-    return {"q_low": low, "q_high": high, "abs_threshold": np.quantile(np.abs(d), 1 - a)}
+def critical_value(d):
+    """|D| above which the two-sided calendar-shift test rejects; this is not the effect it can detect (see 18)."""
+    return np.quantile(np.abs(d), 1 - config.TEST_ALPHA)
 
 
 def block_indices(n, block, draws, rng):
@@ -173,7 +171,6 @@ def run_spec(spec):
         pairs.append({"series": label, **row})
         if name == "mean":
             stem = plot_shifts(d, spec)
-            detectable = pd.DataFrame([detectable_effect(d)])
     pairs = pd.DataFrame(pairs)
     is_pair = pairs.series != SERIES["mean"]
     pairs.loc[is_pair, "p_A_holm"] = multipletests(pairs.loc[is_pair, "p_A"], method="holm")[1]
@@ -186,7 +183,7 @@ def run_spec(spec):
     full_period = full_period_gap(measures)
 
     outputs = {config.CRISIS_TEST_SUMMARY_FILE: summary, config.CRISIS_TEST_PAIRS_FILE: pairs,
-               config.CRISIS_TEST_DETECTABLE_FILE: detectable, config.ESG_GAP_FULL_PERIOD_FILE: full_period}
+               config.ESG_GAP_FULL_PERIOD_FILE: full_period}
     for template, table in outputs.items():
         table.to_csv(config.TABLES_DIR / template.format(level=LEVEL, spec=spec), index=False)
 
@@ -199,8 +196,6 @@ def run_spec(spec):
     cols = ["series", "D", "p_A", "p_A_holm", "p_A_no_short_shifts", "se_nw_auto", "t_nw_auto", "p_nw_auto",
             "nw_auto_lags", "se_nw_52", "t_nw_52", "p_nw_52"]
     print(pairs[cols].round(4).to_string(index=False))
-    print("\nDetectable effect, D(k) of the average of the five pairs")
-    print(detectable.round(4).to_string(index=False))
     print(f"\nSECONDARY ANALYSIS: mean gap over the {len(delta_mean)} weeks, next to static Block 2")
     print(full_period.round(4).T.to_string(header=False))
 

@@ -8,43 +8,41 @@ x <- zoo(as.matrix(df[, -1]), as.Date(df$date))
 stopifnot(!anyNA(x), all(c(names(twins), twins) %in% colnames(x)))
 kept <- (tvp_prior_weeks + 1):nrow(x)
 
-# Q_t already contains e_t, so errors are standardized by the covariance known at t - 1
-standardized_errors <- function(fit, weeks) {
-  sd_prev <- t(sapply(weeks, function(t) sqrt(diag(fit$Q_t[, , t - 1]))))
-  fit$errors[weeks, ] / sd_prev
-}
-
 summary_rows <- list()
 equation_rows <- list()
 unstable_rows <- list()
-for (spec in names(tvp_specs)) {
-  p <- tvp_specs[[spec]]$nlag
+fitted_specs <- c(tvp_specs, tvp_lag_choice_specs, tvp_launch_specs)
+for (spec in names(fitted_specs)) {
+  p <- fitted_specs[[spec]]$nlag
+  start <- fitted_specs[[spec]]$start
+  sample <- if (is.null(start)) x else window(x, start = start)
   t0 <- Sys.time()
-  fit <- tvp_var(x, p, tvp_kappa1, tvp_kappa2, tvp_prior_weeks, mode = tvp_specs[[spec]]$mode)
+  fit <- tvp_var(sample, p, tvp_kappa1, tvp_kappa2, tvp_prior_weeks, mode = fitted_specs[[spec]]$mode)
   seconds <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
   saveRDS(fit, file.path(processed_dir, sprintf(tvp_fit_file, main_level, spec)))
-  # Error diagnostics serve the lag choice, which compares the specifications with a time-varying constant
-  if (tvp_specs[[spec]]$mode != "tv_constant") next
+  weeks <- which(fit$unstable)
+  if (length(weeks) > 0) {
+    unstable_rows[[spec]] <- data.frame(specification = spec, week = index(sample)[weeks], training = weeks <= tvp_prior_weeks)
+  }
+  # Error diagnostics serve the lag choice, on the full sample and with a time-varying constant
+  if (fitted_specs[[spec]]$mode != "tv_constant" || !is.null(start)) next
 
-  z <- standardized_errors(fit, kept)
-  lb <- sapply(tvp_lb_lags, function(h) apply(z, 2, function(e) Box.test(e, lag = h, type = "Ljung-Box")$p.value))
-  colnames(lb) <- paste0("lb", tvp_lb_lags, "_p")
+  lb <- ljung_box(standardized_errors(fit, kept), tvp_lb_lags)
   e <- fit$errors[kept, ]
   equation_rows[[length(equation_rows) + 1]] <- data.frame(
     nlag = p, asset = colnames(x), mean_error = colMeans(e), sd_error = apply(e, 2, sd), lb, row.names = NULL
   )
 
-  unstable_dates <- index(x)[kept][fit$unstable[kept]]
-  if (length(unstable_dates) > 0) unstable_rows[[length(unstable_rows) + 1]] <- data.frame(nlag = p, week = unstable_dates)
   summary_rows[[length(summary_rows) + 1]] <- data.frame(
-    nlag = p, unstable_weeks = length(unstable_dates),
+    nlag = p, unstable_weeks = sum(fit$unstable[kept]),
     rejected_q4 = sum(lb[, 1] < resid_lb_level), rejected_q10 = sum(lb[, 2] < resid_lb_level), seconds = round(seconds, 1)
   )
 }
 
 summary_table <- do.call(rbind, summary_rows)
 equation_table <- do.call(rbind, equation_rows)
-unstable_table <- if (length(unstable_rows) > 0) do.call(rbind, unstable_rows) else data.frame(nlag = integer(), week = as.Date(character()))
+unstable_table <- if (length(unstable_rows) > 0) do.call(rbind, unstable_rows) else
+  data.frame(specification = character(), week = as.Date(character()), training = logical())
 
 dir.create(tables_dir, recursive = TRUE, showWarnings = FALSE)
 write.csv(summary_table, file.path(tables_dir, sprintf(tvp_diag_summary_file, main_level)), row.names = FALSE)

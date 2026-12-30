@@ -90,7 +90,8 @@ def plot_from_ex_twin(measures, spans):
 
 
 def plot_delta(measures, spans):
-    panels = [(f"delta_{p}", config.PAIR_LABELS[p]) for p in config.TWINS.values()] + [("delta_mean", "Average of the five pairs")]
+    panels = [(f"delta_{p}", config.PAIR_LABELS[p]) for p in config.TWINS.values()]
+    panels.append(("delta_mean", "Average of the five pairs"))
     fig, axes = plt.subplots(3, 2, figsize=(10, 8), sharex=True, sharey=True)
     for i, (ax, (col, label)) in enumerate(zip(axes.flat, panels)):
         style(ax, spans, label_crises=i < 2)
@@ -126,7 +127,7 @@ def main():
     measures, period = read_inputs()
     spans = crisis_spans(period)
     for stem in (plot_tci(measures, spans), plot_from_ex_twin(measures, spans), plot_delta(measures, spans)):
-        print(f"figure: output/figures/{stem}.png (+ .pdf)")
+        print(f"figure: {config.FIGURES_DIR.relative_to(config.ROOT)}/{stem}.png (+ .pdf)")
     print()
     print(crisis_calm_table(measures, period).round(3).to_string(index=False))
 

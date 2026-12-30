@@ -1,5 +1,5 @@
 # VAR tools shared by several scripts: OLS fit, generalized FEVD, connectedness measures, moving blocks of residuals,
-# simulation.
+# simulation, long runs in parallel that can be resumed.
 
 # OLS estimate of a VAR(p) with a constant; phi = [Phi_1 ... Phi_p] (K x Kp)
 fit_var <- function(y, p) {
@@ -55,6 +55,19 @@ connectedness_table <- function(theta) {
   )
 }
 
+# Weekly ESG minus parent gaps of a TVP-VAR fit (five pairs and their average), same definition as above but without the
+# other measures: fast enough for the bootstrap
+tvp_gaps <- function(fit, weeks, h) {
+  esg <- names(twins)
+  parent <- unname(twins)
+  t(sapply(weeks, function(t) {
+    theta <- gfevd(fit$B_t[, , t], fit$Q_t[, , t], h)
+    from_ex_twin <- function(i, twin) 100 - diag(theta)[i] - theta[cbind(i, twin)]
+    gap <- from_ex_twin(esg, parent) - from_ex_twin(parent, esg)
+    c(setNames(gap, parent), mean = mean(gap))
+  }))
+}
+
 # Moving blocks of residuals, centered by position within the block so that bootstrap innovations have mean zero
 mbb_residuals <- function(u, l, n_out = nrow(u)) {
   n <- nrow(u)
@@ -62,6 +75,27 @@ mbb_residuals <- function(u, l, n_out = nrow(u)) {
   idx <- as.vector(outer(0:(l - 1), starts, "+"))[seq_len(n_out)]
   centers <- t(sapply(seq_len(l), function(s) colMeans(u[s:(n - l + s), , drop = FALSE])))
   u[idx, , drop = FALSE] - centers[rep_len(seq_len(l), n_out), , drop = FALSE]
+}
+
+# Forked workers (one core on Windows, which has none); a failed worker must stop the script instead of leaving an error
+# object among the results
+parallel_map <- function(x, f, cores, balance = FALSE) {
+  out <- parallel::mclapply(x, f, mc.cores = if (.Platform$OS.type == "windows") 1 else cores, mc.preschedule = !balance)
+  failed <- vapply(out, function(r) is.null(r) || inherits(r, "try-error"), logical(1))
+  if (any(failed)) stop("a parallel run failed: ", format(out[[which(failed)[1]]]))
+  out
+}
+
+# Saved draws of an interrupted run, or an empty list for a new run; draws made with other settings are refused
+load_draws <- function(file, settings) {
+  if (!file.exists(file)) return(list(settings = settings))
+  saved <- readRDS(file)
+  same <- vapply(names(settings), function(k) identical(saved$settings[[k]], settings[[k]]), logical(1))
+  if (!all(same)) {
+    stop(file, " was made with other settings (", paste(names(settings)[!same], collapse = ", "),
+         "): delete or rename it to start again")
+  }
+  saved
 }
 
 # Recursive design: rebuild the series from the observed initial values and the estimated VAR

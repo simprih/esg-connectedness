@@ -1,4 +1,5 @@
-# Block 2: residual-based moving block bootstrap of the twin-adjusted FROM gap (ESG minus parent).
+# Block 2: residual-based moving block bootstrap of the twin-adjusted FROM gap (ESG minus parent). The decomposition of
+# every draw is saved for python/20, on the full sample and on the sample without back-tested ESG data.
 
 source("R/00_setup.R")
 source("R/var_bootstrap.R")
@@ -11,7 +12,7 @@ suppressPackageStartupMessages({
 twin_stats <- function(theta) {
   esg <- names(twins)
   parent <- unname(twins)
-  from_ex_twin <- function(i, twin) 100 - diag(theta)[i] - theta[cbind(i, twin)]
+  from_ex_twin <- function(i, twin) 100 - theta[cbind(i, i)] - theta[cbind(i, twin)]
   m <- list(
     from_esg = from_ex_twin(esg, parent),
     from_parent = from_ex_twin(parent, esg),
@@ -45,23 +46,44 @@ df <- read.csv(file.path(processed_dir, sprintf(weekly_log_rv_file, main_level))
 x <- as.matrix(df[, -1])
 stopifnot(all(c(names(twins), twins) %in% colnames(x)))
 
-fit <- fit_var(x, var_lag)
-theta_hat <- gfevd(fit$phi, fit$sigma, forecast_horizon)
-reference <- suppressMessages(ConnectednessApproach(zoo(x, as.Date(df$date)), nlag = var_lag,
-                                                    nfore = forecast_horizon, model = "VAR"))
-if (max(abs(theta_hat - 100 * reference$CT[, , 1])) > 1e-8) stop("fast GFEVD differs from ConnectednessApproach")
-estimate <- twin_stats(theta_hat)
-y0 <- x[seq_len(var_lag), , drop = FALSE]
+index <- c(names(twins), unname(twins))
+dates <- as.Date(df$date)
+samples <- list(full = rep(TRUE, nrow(x)), since_launch = dates >= last_launch)
 
-twins_out <- list()
-cross_out <- list()
-for (l in block_lengths) {
+# Shares received by the ten equity indices (rows: draws, columns: receiver and source); the first row is the estimate
+theta_draws <- function(weeks, l) {
+  y <- x[weeks, , drop = FALSE]
+  fit <- fit_var(y, var_lag)
+  y0 <- y[seq_len(var_lag), , drop = FALSE]
+  theta_hat <- gfevd(fit$phi, fit$sigma, forecast_horizon)
+  reference <- suppressMessages(ConnectednessApproach(zoo(y, dates[weeks]), nlag = var_lag, nfore = forecast_horizon,
+                                                      model = "VAR"))
+  if (max(abs(theta_hat - 100 * reference$CT[, , 1])) > 1e-8) stop("fast GFEVD differs from ConnectednessApproach")
   set.seed(bootstrap_seed)
   draws <- t(replicate(n_boot, {
     fit_star <- fit_var(simulate_var(fit, y0, mbb_residuals(fit$resid, l)), var_lag)
-    twin_stats(gfevd(fit_star$phi, fit_star$sigma, forecast_horizon))
+    as.vector(gfevd(fit_star$phi, fit_star$sigma, forecast_horizon)[index, ])
   }))
-  s <- summarize_draws(estimate, draws)
+  rbind(as.vector(theta_hat[index, ]), draws)
+}
+
+runs <- expand.grid(block_length = block_lengths, sample = names(samples), stringsAsFactors = FALSE)
+theta <- parallel_map(seq_len(nrow(runs)), function(i) theta_draws(samples[[runs$sample[i]]], runs$block_length[i]),
+                      bootstrap_cores)
+
+wide <- do.call(rbind, lapply(seq_len(nrow(runs)), function(i) {
+  data.frame(sample = runs$sample[i], block_length = runs$block_length[i], draw = 0:n_boot, round(theta[[i]], 8))
+}))
+names(wide)[-(1:3)] <- outer(index, colnames(x), paste, sep = ".")
+write.csv(wide, file.path(processed_dir, sprintf(bootstrap_theta_file, main_level)), row.names = FALSE)
+
+# Tables of the full sample
+twins_out <- list()
+cross_out <- list()
+for (l in block_lengths) {
+  shares <- theta[[which(runs$sample == "full" & runs$block_length == l)]]
+  stats <- t(apply(shares, 1, function(v) twin_stats(matrix(v, length(index), dimnames = list(index, colnames(x))))))
+  s <- summarize_draws(stats[1, ], stats[-1, ])
   pick <- function(m) s[s$measure == m, ]
 
   gap <- pick("gap")

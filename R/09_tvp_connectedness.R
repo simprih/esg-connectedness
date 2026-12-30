@@ -41,4 +41,4 @@ spec_measures <- function(spec) {
 }
 
 dir.create(tables_dir, recursive = TRUE, showWarnings = FALSE)
-for (spec in names(tvp_specs)) spec_measures(spec)
+for (spec in names(c(tvp_specs, tvp_launch_specs))) spec_measures(spec)

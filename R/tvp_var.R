@@ -43,8 +43,12 @@ shrink_unstable <- function(beta, r, constant) {
 # mode = "tv_constant": no demeaning, time-varying constant in the state, prior on the first prior_weeks rows
 # mode = "package": full-sample demeaning and no constant, exactly as ConnectednessApproach::TVPVAR
 # Only the current coefficient covariance is stored, instead of one m x m matrix per week
-tvp_var <- function(x, nlag, kappa1, kappa2, prior_weeks, mode = c("tv_constant", "package")) {
+# error_coefs: after an unstable week, the next forecast error uses the rejected coefficients ("candidate", as the
+# package) or the coefficients kept for that week ("retained"); the two are the same when no week is unstable
+tvp_var <- function(x, nlag, kappa1, kappa2, prior_weeks, mode = c("tv_constant", "package"),
+                    error_coefs = c("candidate", "retained")) {
   mode <- match.arg(mode)
+  error_coefs <- match.arg(error_coefs)
   constant <- mode == "tv_constant"
   names <- colnames(x)
   dates <- as.character(index(x))
@@ -63,10 +67,11 @@ tvp_var <- function(x, nlag, kappa1, kappa2, prior_weeks, mode = c("tv_constant"
   Q_t <- array(0, c(r, r, n), dimnames = list(names, names, dates))
   const_t <- matrix(0, n, r, dimnames = list(dates, names))
   errors <- matrix(NA_real_, n, r, dimnames = list(dates, names))
-  unstable <- rep(FALSE, n)
+  modulus <- setNames(numeric(n), dates)
+  unstable <- setNames(rep(FALSE, n), dates)
 
   for (t in seq_len(n)) {
-    # Covariance: one-step forecast error with the coefficients computed at t - 1 (unstable or not, as the package)
+    # Covariance: one-step forecast error with the coefficients of week t - 1
     if (t == 1) {
       Q <- prior$Q
     } else if (t <= nlag + 1) {
@@ -101,7 +106,8 @@ tvp_var <- function(x, nlag, kappa1, kappa2, prior_weeks, mode = c("tv_constant"
     lag_last <- lag_matrix(if (constant) beta[-seq_len(r)] else beta, r, nlag)
     c_last <- if (constant) beta[seq_len(r)] else 0
     companion <- rbind(lag_last, cbind(diag(r * (nlag - 1)), matrix(0, r * (nlag - 1), r)))
-    if (t == 1 || max(abs(eigen(companion, only.values = TRUE)$values)) <= 1) {
+    modulus[t] <- max(abs(eigen(companion, only.values = TRUE)$values))
+    if (t == 1 || modulus[t] <= 1) {
       B_t[, , t] <- lag_last
       const_t[t, ] <- c_last
       beta_prev <- beta
@@ -110,9 +116,33 @@ tvp_var <- function(x, nlag, kappa1, kappa2, prior_weeks, mode = c("tv_constant"
       const_t[t, ] <- const_t[t - 1, ]
       beta_prev <- shrink_unstable(beta_prev, r, constant)
       unstable[t] <- TRUE
+      if (error_coefs == "retained") {
+        lag_last <- B_t[, , t]
+        c_last <- const_t[t, ]
+      }
     }
   }
 
   list(B_t = B_t, Q_t = Q_t, constant = const_t, errors = errors,
-       unstable = setNames(unstable, dates), n_unstable = sum(unstable))
+       modulus = modulus, unstable = unstable, n_unstable = sum(unstable))
+}
+
+# Q_t already contains e_t, so errors are standardized by the covariance known at t - 1
+standardized_errors <- function(fit, weeks) {
+  fit$errors[weeks, ] / t(sapply(weeks, function(t) sqrt(diag(fit$Q_t[, , t - 1]))))
+}
+
+# Ljung-Box p-values, one row per equation and one column per number of lags
+ljung_box <- function(z, lags) {
+  p <- sapply(lags, function(h) apply(z, 2, function(e) Box.test(e, lag = h, type = "Ljung-Box")$p.value))
+  colnames(p) <- paste0("lb", lags, "_p")
+  p
+}
+
+# Log density of N(forecast, Q_{t-1}) at y_t. Q is an average of past forecast errors, so it includes the uncertainty of
+# the coefficients
+log_score <- function(fit, t) {
+  root <- chol(fit$Q_t[, , t - 1])
+  z <- backsolve(root, fit$errors[t, ], transpose = TRUE)
+  -0.5 * (length(z) * log(2 * pi) + 2 * sum(log(diag(root))) + sum(z^2))
 }

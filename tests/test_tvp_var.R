@@ -78,7 +78,27 @@ cat(sprintf("   mode 'package' on the same data: %d unstable weeks, max |B_t dif
             ours_u$n_unstable, max_diff(ours_u$B_t, pkg_u$B_t), max_diff(ours_u$Q_t, pkg_u$Q_t)))
 stopifnot(max_diff(ours_u$B_t, pkg_u$B_t) < 1e-10, max_diff(ours_u$Q_t, pkg_u$Q_t) < 1e-10)
 
-cat("d. Time in mode 'tv_constant' (peak memory: run with `/usr/bin/time -l Rscript -e ...`, one process per nlag)\n")
+cat("d. Forecast errors after an unstable week: rejected coefficients (default, as the package) or retained ones\n")
+# Largest gap, week by week, between the stored error and y_t - c_{t-1} - B_{t-1} y_{t-1} with the coefficients kept at t - 1
+error_gap <- function(fit, y) {
+  sapply(3:nrow(y), function(t) {
+    max_diff(fit$errors[t, ], y[t, ] - fit$constant[t - 1, ] - as.vector(fit$B_t[, , t - 1] %*% y[t - 1, ]))
+  })
+}
+retained <- tvp_var(x_unstable, 1, 0.99, 0.96, 104, "tv_constant", error_coefs = "retained")
+after_unstable <- (3:840) %in% (which(fit_u$unstable) + 1)
+gap_candidate <- error_gap(fit_u, coredata(x_unstable))
+gap_retained <- error_gap(retained, coredata(x_unstable))
+cat(sprintf("   default: gap in %d of the %d weeks that follow an unstable one (at most %.4f), %.1e in the others\n",
+            sum(gap_candidate[after_unstable] > 1e-12), sum(after_unstable), max(gap_candidate[after_unstable]),
+            max(gap_candidate[!after_unstable])))
+cat(sprintf("   retained: %.1e in every week\n", max(gap_retained)))
+stopifnot(all(gap_candidate[after_unstable] > 1e-12), max(gap_candidate[!after_unstable]) < 1e-12, max(gap_retained) < 1e-12)
+stable <- tvp_var(x, 1, 0.99, 0.96, 104, "tv_constant", error_coefs = "retained")
+stopifnot(base$n_unstable == 0, identical(stable, base))
+cat("   without any unstable week the two conventions give identical results\n")
+
+cat("e. Time in mode 'tv_constant' (peak memory: run with `/usr/bin/time -l Rscript -e ...`, one process per nlag)\n")
 for (p in c(1, 2, 4)) {
   t0 <- Sys.time()
   fit <- tvp_var(x, p, 0.99, 0.96, 104, "tv_constant")

@@ -8,31 +8,23 @@ source("R/var_bootstrap.R")
 args <- commandArgs(trailingOnly = TRUE)
 draws <- if (length(args) > 0) as.integer(args[1]) else test_b_draws
 main_spec <- names(tvp_specs)[1]
+input_files <- file.path(processed_dir, c(sprintf(weekly_log_rv_file, main_level), crisis_weeks_file))
 
-df <- read.csv(file.path(processed_dir, sprintf(weekly_log_rv_file, main_level)), check.names = FALSE)
+df <- read.csv(input_files[1], check.names = FALSE)
 x <- as.matrix(df[, -1])
 dates <- as.Date(df$date)
 n <- nrow(x)
 kept <- (tvp_prior_weeks + 1):n
 
-labels <- read.csv(file.path(processed_dir, crisis_weeks_file))
+labels <- read.csv(input_files[2])
 labels <- labels[labels$window == crisis_window_main, ]
 period <- labels$period[match(as.character(dates[kept]), labels$date)]
 stopifnot(!anyNA(period))
 tested <- !period %in% description_only_crises
 crisis <- period[tested] != "calm"
 
-esg <- names(twins)
-parent <- unname(twins)
-
-# Weekly ESG minus parent gaps (five pairs and their average), with the same measures as R/09
-tvp_gaps <- function(fit) {
-  t(sapply(kept, function(t) {
-    theta <- gfevd(fit$B_t[, , t], fit$Q_t[, , t], forecast_horizon)
-    from_ex_twin <- function(i, twin) 100 - diag(theta)[i] - theta[cbind(i, twin)]
-    gap <- from_ex_twin(esg, parent) - from_ex_twin(parent, esg)
-    c(setNames(gap, parent), mean = mean(gap))
-  }))
+fit_main <- function(y) {
+  tvp_var(zoo(y, dates), tvp_specs[[main_spec]]$nlag, tvp_kappa1, tvp_kappa2, tvp_prior_weeks, tvp_specs[[main_spec]]$mode)
 }
 
 # Crisis-calm difference D and full-period mean of each gap series, on the tested weeks
@@ -42,38 +34,47 @@ gap_stats <- function(gaps) {
     setNames(colMeans(g), paste0("mean.", colnames(g))))
 }
 
-observed_fit <- readRDS(file.path(processed_dir, sprintf(tvp_fit_file, main_level, main_spec)))
-observed_gaps <- tvp_gaps(observed_fit)
+# Estimated again here, so that the observed statistics and the draws always share the same parameters
+observed_gaps <- tvp_gaps(fit_main(x), kept, forecast_horizon)
 reference <- read.csv(file.path(tables_dir, sprintf(tvp_measures_file, main_level, main_spec)))
 if (max(abs(observed_gaps - as.matrix(reference[, paste0("delta_", colnames(observed_gaps))]))) > 1e-8) {
-  stop("fast gaps differ from the measures of R/09")
+  stop("the observed gaps differ from the measures of R/09: run R/07 and R/09 again")
 }
 observed <- gap_stats(observed_gaps)
 
 # Null model: the static VAR of Block 2, with constant parameters, simulated after a burn-in
 null_var <- fit_var(x, var_lag)
 one_draw <- function(b) {
+  t0 <- Sys.time()
   set.seed(test_b_seed + b)
   u <- mbb_residuals(null_var$resid, test_b_block, n + test_b_burn_in - var_lag)
   y <- simulate_var(null_var, x[seq_len(var_lag), , drop = FALSE], u)[-seq_len(test_b_burn_in), ]
   colnames(y) <- colnames(x)
-  spec <- tvp_specs[[main_spec]]
-  fit <- tvp_var(zoo(y, dates), spec$nlag, tvp_kappa1, tvp_kappa2, tvp_prior_weeks, mode = spec$mode)
-  gap_stats(tvp_gaps(fit))
+  fit <- fit_main(y)
+  gaps <- tvp_gaps(fit, kept, forecast_horizon)
+  list(stats = gap_stats(gaps), path = unname(gaps[tested, "mean"]),
+       unstable = c(training = sum(fit$unstable[-kept]), after = sum(fit$unstable[kept])),
+       seconds = as.numeric(difftime(Sys.time(), t0, units = "secs")))
 }
 
+# Everything a draw depends on, saved with the draws: a run is resumed only with the same settings and the same data
+settings <- list(
+  data = unname(tools::md5sum(input_files)), null_lag = var_lag, model = tvp_specs[[main_spec]], horizon = forecast_horizon,
+  kappa1 = tvp_kappa1, kappa2 = tvp_kappa2, prior_weeks = tvp_prior_weeks, burn_in = test_b_burn_in, block = test_b_block,
+  seed = test_b_seed, crisis_window = crisis_window_main, untested_crises = description_only_crises, twins = twins
+)
 checkpoint <- file.path(processed_dir, sprintf(test_b_checkpoint_file, main_level, draws))
-results <- if (file.exists(checkpoint)) readRDS(checkpoint) else list(stats = NULL, seconds = numeric())
-done <- if (is.null(results$stats)) 0 else nrow(results$stats)
-for (b in setdiff(seq_len(draws), seq_len(done))) {
-  t0 <- Sys.time()
-  results$stats <- rbind(results$stats, one_draw(b))
-  results$seconds <- c(results$seconds, as.numeric(difftime(Sys.time(), t0, units = "secs")))
-  if (b %% test_b_checkpoint_every == 0 || b == draws) saveRDS(results, checkpoint)
+results <- load_draws(checkpoint, settings)
+todo <- setdiff(seq_len(draws), seq_along(results$seconds))
+for (batch in split(todo, ceiling(todo / test_b_checkpoint_every))) {
+  out <- parallel_map(batch, one_draw, tvp_cores)
+  for (part in c("stats", "path", "unstable")) results[[part]] <- rbind(results[[part]], t(sapply(out, `[[`, part)))
+  results$seconds <- c(results$seconds, sapply(out, `[[`, "seconds"))
+  saveRDS(results, checkpoint)
 }
 
 stats <- results$stats
-series <- c("mean", parent)
+series <- c("mean", unname(twins))
 d_null <- stats[, paste0("D.", series), drop = FALSE]
 m_null <- stats[, paste0("mean.", series), drop = FALSE]
 d_obs <- observed[paste0("D.", series)]
@@ -106,8 +107,17 @@ summary <- data.frame(
 )
 dir.create(tables_dir, recursive = TRUE, showWarnings = FALSE)
 write.csv(summary, file.path(tables_dir, sprintf(test_b_results_file, main_level, draws)), row.names = FALSE)
+# Average gap of every draw, one column per draw: python/18 measures the size and the power of the calendar-shift test on them
+paths <- data.frame(date = dates[kept][tested], round(t(results$path), 6))
+write.csv(paths, file.path(processed_dir, sprintf(test_b_paths_file, main_level, draws)), row.names = FALSE)
+# Mean gap in crisis weeks of every draw, from its full-period mean and its crisis minus calm difference, for python/25
+crisis_means <- m_null + d_null * mean(!crisis)
+colnames(crisis_means) <- series
+write.csv(crisis_means, file.path(processed_dir, sprintf(test_b_crisis_means_file, main_level, draws)), row.names = FALSE)
 
-cat(sprintf("%d draws, %.1f s per draw on average (%.1f to %.1f); estimated time for %d draws: %.0f min\n",
+cat(sprintf("%d draws, %.1f s per draw on average (%.1f to %.1f); estimated time for %d draws on %d cores: %.0f min\n",
             nrow(stats), mean(results$seconds), min(results$seconds), max(results$seconds),
-            test_b_draws, test_b_draws * mean(results$seconds) / 60))
+            test_b_draws, tvp_cores, test_b_draws * mean(results$seconds) / tvp_cores / 60))
+cat(sprintf("draws with an unstable week: %d in the training weeks, %d after them\n\n",
+            sum(results$unstable[, "training"] > 0), sum(results$unstable[, "after"] > 0)))
 print(format(summary, digits = 3), row.names = FALSE)

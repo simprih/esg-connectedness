@@ -143,3 +143,9 @@ dcc_ar1_fit_file <- "dcc_fit_ar1_%s.rds"
 dcc_rolling_window <- 52
 dcc_std_residuals_file <- "dcc_std_residuals_%s.csv"  # GARCH residuals of the main fit, for the bootstrap of Python 17
 dcc_measures_file <- "dcc_measures_%s_%s.csv"  # level, specification (dcc, dcc_ar1, rolling)
+
+# Block 4, test B: samples simulated from the estimated DCC, blocks and burn-in as in Block 3; the second set has no ESG
+# minus parent gap in crisis weeks
+dcc_test_b_draws <- if (synthetic) c(dcc = 19, no_crisis_gap = 9) else c(dcc = 999, no_crisis_gap = 199)
+dcc_test_b_seed <- 20261230
+dcc_test_b_draws_file <- "dcc_test_b_draws_%s.csv"  # in data/processed, read by python/29

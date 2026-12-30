@@ -1,7 +1,7 @@
 # Block 4: DCC-GARCH estimates on weekly returns, with convergence and residual diagnostics.
 
 source("R/00_setup.R")
-suppressPackageStartupMessages(library(rmgarch))
+source("R/dcc_tools.R")
 
 df <- read.csv(file.path(processed_dir, sprintf(weekly_returns_file, main_level)), check.names = FALSE)
 dates <- as.Date(df$date)
@@ -11,12 +11,7 @@ n <- nrow(x)
 k <- ncol(x)
 stopifnot(!anyNA(x), all(c(names(twins), twins) %in% assets))
 
-margin <- ugarchspec(
-  variance.model = list(model = "sGARCH", garchOrder = c(1, 1)),
-  mean.model = list(armaOrder = c(0, 0), include.mean = TRUE),
-  distribution.model = "norm"
-)
-spec <- dccspec(multispec(replicate(k, margin)), dccOrder = c(1, 1), distribution = "mvnorm")
+spec <- dcc_model(k)
 
 fit_dcc <- function(eval_se) {
   t0 <- Sys.time()
@@ -74,10 +69,6 @@ for (h in dcc_lb_lags) {
   diag_residuals[[paste0("lb", h, "_sq_p")]] <- apply(z^2, 2, lb_p, h = h)
 }
 
-inverse_root <- function(r) {
-  e <- eigen(r, symmetric = TRUE)
-  e$vectors %*% (t(e$vectors) / sqrt(e$values))
-}
 pairs <- which(upper.tri(diag(k)), arr.ind = TRUE)
 u <- t(sapply(seq_len(n), function(t) inverse_root(r_t[, , t]) %*% z[t, ]))
 cross <- u[, pairs[, 1]] * u[, pairs[, 2]]

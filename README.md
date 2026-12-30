@@ -29,7 +29,7 @@ The gap is the share of shocks received from the 15 other assets, ESG index minu
 - **Average gap.** The static gap has a 95% bootstrap interval of [-1.33, -0.34] (p = 0.002). It comes from the other equity indices, not from commodities, bonds or the dollar, and it is largest for Pacific ex Japan.
 - **Change in crises.** The p-values come from circular shifts of the crisis calendar. "Not detected" does not mean "zero": the TVP-VAR smooths changes over time. On simulated data with a true change of -2.15 points in crises, it finds 29% of the change and the test detects it in 12% of the samples.
 - **Level in crises.** In the 107 crisis weeks alone, the gap is -0.39 points and is not statistically different from zero (p = 0.32, 95% interval [-1.08, 0.45]).
-- **Diversification.** With the DCC-GARCH, the average correlation of an ESG index with the other assets is 0.008 lower than that of its parent (p < 0.001), with no detected change in crises (p = 0.20).
+- **Diversification.** With the DCC-GARCH, the average correlation of an ESG index with the other assets is 0.008 lower than that of its parent (p < 0.001), with no detected change in crises (p = 0.20, and 0.30 with the estimation error). This does not mean that the advantage holds in crises: on simulated data where it vanishes in crisis weeks, the DCC still shows 73% of it.
 
 ## Motivation
 
@@ -100,6 +100,7 @@ config/crisis_periods.csv               crisis dates, events and sources
 config/esg_launch_dates.csv             launch dates of the ESG indices (MSCI back-tests earlier data)
 python/config.py, R/00_setup.R          paths and parameters
 R/tvp_var.R                             TVP-VAR filter with a time-varying constant
+R/dcc_tools.R                           DCC-GARCH model, correlation gap, simulated returns
 R/var_bootstrap.R                       VAR, variance decomposition, block bootstrap, parallel and resumed runs
 
 python/00_generate_synthetic_data.py    simulated raw files with a known ESG gap (synthetic run only)
@@ -133,6 +134,8 @@ python/24_dynamic_gap_robustness.py     dynamic gap with other measures and samp
 python/25_crisis_gap_level.py           is the gap different from zero in crisis weeks?
 python/26_paper_figures.py              figures of the paper
 R/27_known_gap_recovery.R               do the models find a gap known in advance? (synthetic run only)
+R/28_dcc_bootstrap.R                    DCC-GARCH estimated again on 999 simulated samples
+python/29_dcc_bootstrap_tests.py        tests on the correlation gap with these samples
 ```
 
 Scripts write to `data/processed/` and `output/`, which are not tracked.

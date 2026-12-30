@@ -45,10 +45,11 @@ jobs:
         env:
           GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       - run: pip install -r requirements.txt
-      - name: TVP-VAR filter and resumed bootstrap
+      - name: TVP-VAR filter, resumed bootstrap and DCC tools
         run: |
           Rscript tests/test_tvp_var.R
           Rscript tests/test_bootstrap_resume.R
+          Rscript tests/test_dcc_tools.R
       - name: Known ESG gap, found again on simulated data (8 samples)
         run: |
           python run_all.py --synthetic --only 0 1 2 6

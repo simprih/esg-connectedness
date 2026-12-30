@@ -64,6 +64,9 @@ DCC_TEST_PAIRS_FILE = "dcc_test_pairs_{level}.csv"
 DCC_TEST_SECONDARY_FILE = "dcc_test_secondary_{level}.csv"
 DCC_FULL_PERIOD_FILE = "dcc_full_period_{level}.csv"
 DCC_LONG_RUN_FILE = "dcc_long_run_gap_{level}.csv"
+DCC_TEST_B_DRAWS_FILE = "dcc_test_b_draws_{level}.csv"  # in data/processed, written by R/28
+DCC_TEST_B_FILE = "dcc_test_b_{level}.csv"
+DCC_TEST_B_CONTROL_FILE = "dcc_test_b_control_{level}.csv"
 DCC_FIGURE = "dcc_delta"  # saved as {name}_{level}.png and .pdf
 
 # MSCI exports: 6 metadata rows above the header, dates stored as text ("Sep 1, 2010")

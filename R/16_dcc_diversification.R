@@ -1,7 +1,7 @@
 # Block 4: average correlation of each ESG index and of its parent with the rest of the system, week by week.
 
 source("R/00_setup.R")
-suppressPackageStartupMessages(library(rmgarch))
+source("R/dcc_tools.R")
 
 df <- read.csv(file.path(processed_dir, sprintf(weekly_returns_file, main_level)), check.names = FALSE)
 dates <- as.Date(df$date)
@@ -13,15 +13,7 @@ parent <- unname(twins)
 equities <- c(esg, parent)
 
 # Robustness: AR(1) mean for the 17 assets, everything else as in R/15
-fit_ar1 <- function() {
-  margin <- ugarchspec(
-    variance.model = list(model = "sGARCH", garchOrder = c(1, 1)),
-    mean.model = list(armaOrder = c(1, 0), include.mean = TRUE),
-    distribution.model = "norm"
-  )
-  spec <- dccspec(multispec(replicate(ncol(x), margin)), dccOrder = c(1, 1), distribution = "mvnorm")
-  dccfit(spec, x, fit.control = list(eval.se = FALSE))
-}
+fit_ar1 <- function() dccfit(dcc_model(ncol(x), ar = 1), x, fit.control = list(eval.se = FALSE))
 
 correlations <- function(fit) {
   r <- rcor(fit)

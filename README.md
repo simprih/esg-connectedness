@@ -90,7 +90,7 @@ python run_all.py --synthetic
 
 This runs every script on the simulated data, with fewer random draws, in about ten minutes. It writes in `data/synthetic/` and `output/synthetic/`, never in the folders of the real data.
 
-`R/27` estimates the models on 99 such samples per scenario. With a constant gap of -2.06, the static VAR finds -2.00 and the TVP-VAR -1.80. When the gap changes by -2.15 in crisis weeks, the TVP-VAR finds only 29% of the change, because it smooths it over the calm weeks.
+`R/27` estimates the models on 99 such samples per scenario. With a constant gap of -2.06, the static VAR finds -2.00 and the TVP-VAR -1.80. When the gap changes by -2.15 in crisis weeks, the TVP-VAR finds only 29% of the change, because it smooths it over the calm weeks. With 99 samples, the 95% interval is 23 to 35% for this share, and 6 to 20% for the rejection rate of 12%.
 
 ## Repository structure
 

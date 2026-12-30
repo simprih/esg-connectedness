@@ -99,6 +99,18 @@ summary <- do.call(rbind, lapply(names(regimes), function(scenario) {
 summary$bias <- summary$estimate - summary$true
 summary$bias_se <- summary$sd / sqrt(draws)
 
+# Uncertainty left by the number of samples: share of the true value found (Student interval) and rejection rate (exact
+# binomial interval)
+with_uncertainty <- function(s) {
+  true <- ifelse(s$true == 0, NA, s$true)
+  margin <- qt((1 + ci_level) / 2, s$draws - 1) * s$bias_se / abs(true)
+  rate <- mapply(function(hits, n) binom.test(hits, n, conf.level = ci_level)$conf.int,
+                 round(s$shift_test_rejections * s$draws), s$draws)
+  cbind(s, found = s$estimate / true, found_low = s$estimate / true - margin, found_high = s$estimate / true + margin,
+        rejections_low = rate[1, ], rejections_high = rate[2, ])
+}
+summary <- with_uncertainty(summary)
+
 dir.create(tables_dir, recursive = TRUE, showWarnings = FALSE)
 write.csv(summary, file.path(tables_dir, recovery_file), row.names = FALSE)
 
@@ -106,13 +118,14 @@ cat(sprintf("%d simulated samples of %d weeks per scenario, %d of the %d tested 
             length(full_weeks), sum(crisis), length(crisis)))
 print(format(summary[summary$series == "mean", c("scenario", "measure", "true", "estimate", "sd", "bias", "bias_se")],
              digits = 3), row.names = FALSE)
-rejections <- tapply(summary$shift_test_rejections, summary$scenario, `[`, 1)
 main <- function(scenario, k) summary[summary$scenario == scenario & summary$measure == measures[k] & summary$series == "mean", ]
-cat(sprintf("\nThe calendar-shift test rejects in %.0f%% of the samples without a crisis effect and in %.0f%% with one\n",
-            100 * rejections["constant"], 100 * rejections["crisis"]))
-cat(sprintf("Share of the crisis effect that the TVP-VAR finds: %.0f%%\n",
-            100 * main("crisis", 3)$estimate / main("crisis", 3)$true))
+effect <- rbind(main("constant", 3), main("crisis", 3))
+cat(sprintf("\nCalendar-shift test, samples %s a crisis effect: rejects in %.0f%% [%.0f; %.0f]", c("without", "with"),
+            100 * effect$shift_test_rejections, 100 * effect$rejections_low, 100 * effect$rejections_high), sep = "")
+cat(sprintf("\nShare of the crisis effect that the TVP-VAR finds: %.0f%% [%.0f; %.0f]\n",
+            100 * effect$found[2], 100 * effect$found_low[2], 100 * effect$found_high[2]))
 # Two standard errors are allowed for the short runs, where the average itself is uncertain
 known <- rbind(main("constant", 1), main("constant", 2))
-cat(sprintf("Known constant gap, %s: bias %+.2f, limit %.2f\n", known$measure, known$bias, recovery_max_bias), sep = "")
+cat(sprintf("Known constant gap, %s: bias %+.2f (standard error %.2f), limit %.2f\n", known$measure, known$bias, known$bias_se,
+            recovery_max_bias), sep = "")
 if (any(abs(known$bias) - 2 * known$bias_se >= recovery_max_bias)) stop("the known gap is not found")

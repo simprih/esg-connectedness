@@ -310,7 +310,7 @@ def fig_power():
     summary = read(config.POWER_SUMMARY_FILE).set_index("specification")
     fig, ax = figure(2.9)
     styles = {power.MAIN: (C["parent"], 2, "Estimated gap, crises placed at every date"),
-              power.SIMULATED: (C["esg"], 1.4, "999 samples with constant parameters")}
+              power.SIMULATED: (C["esg"], 1.4, f"{config.TEST_B_DRAWS} samples with constant parameters")}
     for name, (color, width, label) in styles.items():
         curve = curves[curves.specification == name]
         ax.plot(curve.effect, 100 * curve.power, color=color, lw=width, label=label)

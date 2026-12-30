@@ -11,13 +11,13 @@ dates <- as.Date(df$date)
 n <- nrow(x)
 kept <- (tvp_prior_weeks + 1):n
 
-# Average autocorrelation of the standardized errors over the 17 equations, share of their variance explained by their
-# past (sum of the squared autocorrelations, averaged over the equations) and number of Ljung-Box rejections
+# Average autocorrelation of the standardized errors over the 17 equations, average over the equations of the sum of their
+# squared autocorrelations (a size, not a share of variance) and number of Ljung-Box rejections
 error_stats <- function(fit) {
   z <- standardized_errors(fit, kept)
   rho <- apply(z, 2, function(e) acf(e, lag.max = calib_acf_lags, plot = FALSE)$acf[-1])
   rejected <- colSums(ljung_box(z, tvp_lb_lags) < resid_lb_level)
-  c(setNames(rejected, paste0("rejected_q", tvp_lb_lags)), explained = mean(colSums(rho^2)),
+  c(setNames(rejected, paste0("rejected_q", tvp_lb_lags)), mean_sum_squared_acf = mean(colSums(rho^2)),
     setNames(rowMeans(rho), paste0("acf", seq_len(calib_acf_lags))))
 }
 
@@ -66,7 +66,7 @@ observed <- do.call(rbind, lapply(tvp_lags, function(p) {
   data.frame(process = "observed", nlag = p, t(c(error_stats(fit), gap = mean_gap(fit))))
 }))
 
-stats <- c(paste0("rejected_q", tvp_lb_lags), "explained", "gap")
+stats <- c(paste0("rejected_q", tvp_lb_lags), "mean_sum_squared_acf", "gap")
 groups <- split(draws, paste(draws$process, draws$nlag))
 summary <- do.call(rbind, lapply(groups, function(d) {
   tail_level <- (1 - ci_level) / 2

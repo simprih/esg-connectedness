@@ -48,7 +48,7 @@ stopifnot(all(c(names(twins), twins) %in% colnames(x)))
 
 index <- c(names(twins), unname(twins))
 dates <- as.Date(df$date)
-samples <- list(full = rep(TRUE, nrow(x)), since_launch = dates >= last_launch)
+samples <- list(full = rep(TRUE, nrow(x)), since_launch = dates >= first_live_week)
 
 # Shares received by the ten equity indices (rows: draws, columns: receiver and source); the first row is the estimate
 theta_draws <- function(weeks, l) {

@@ -41,7 +41,7 @@ def main():
         rows += test_rows(label, measures, periods)
         rows += test_rows(f"{label}, renormalized", renormalized_gaps(measures), periods)
         if spec == config.TVP_MAIN_SPEC:
-            live = measures.index >= last_launch
+            live = measures.index >= last_launch + pd.Timedelta(weeks=1)  # no return from a price before the launch
             rows += test_rows(f"{label}, weeks since the last launch", measures[live], periods[live])
     measures, periods = tests.read_inputs(config.TVP_LAUNCH_SPEC)
     rows += test_rows(f"{config.TVP_SPECS[config.TVP_MAIN_SPEC]}, estimated since the last launch", measures, periods)

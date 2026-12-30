@@ -14,9 +14,10 @@ weekly_log_rv_file <- "weekly_log_rv_%s.csv"
 index_levels <- c("price", "net")  # price = main analysis, net = robustness
 main_level <- "price"
 
-# MSCI back-tests an index before its launch: the last launch date starts the sample without back-tested data
+# MSCI back-tests an index before its launch. The sample without back-tested data starts one week after the last launch, so
+# that no return uses a price from before it
 launch_dates_file <- file.path("config", "esg_launch_dates.csv")
-last_launch <- max(as.Date(read.csv(launch_dates_file)$launch_date))
+first_live_week <- max(as.Date(read.csv(launch_dates_file)$launch_date)) + 7
 
 twins <- c(usa_esg = "usa", europe_esg = "europe", japan_esg = "japan", em_esg = "em", pxj_esg = "pxj")
 
@@ -50,7 +51,7 @@ tvp_specs <- list(
 # Estimated for the lag choice only: no connectedness measure and no test uses it
 tvp_lag_choice_specs <- list(lag4 = list(nlag = 4, mode = "tv_constant"))
 # Main model estimated again without back-tested ESG data, prior included
-tvp_launch_specs <- list(lag1_launch = list(nlag = 1, mode = "tv_constant", start = last_launch))
+tvp_launch_specs <- list(lag1_launch = list(nlag = 1, mode = "tv_constant", start = first_live_week))
 tvp_lb_lags <- c(4, 10)
 tvp_cores <- 4  # refits run in parallel in R/08 and R/12
 crisis_weeks_file <- "crisis_weeks.csv"  # written by python/06_count_crisis_weeks.py

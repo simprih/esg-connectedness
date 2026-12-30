@@ -44,6 +44,9 @@ def gap(delta, crisis):
 
 def shift_test(delta, crisis):
     """D(k) for every circular shift k of the crisis calendar, and the share of shifts with |D(k)| >= |D(0)|."""
+    # The weeks of a removed crisis go first: shifting them with the calendar would bring their values back in the test
+    ok = ~np.isnan(crisis)
+    delta, crisis = delta[ok], crisis[ok]
     n = len(delta)
     d = np.array([gap(delta, np.roll(crisis, k)) for k in range(n)])
     exceed = np.abs(d) >= np.abs(d[0]) - 1e-12

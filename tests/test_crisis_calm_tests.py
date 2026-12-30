@@ -38,6 +38,20 @@ def test_shift_p_value_by_hand(script):
     assert p == 1 / 5
 
 
+def test_removed_crisis_has_no_influence(script, gap_and_calendar):
+    """The values of the weeks of a removed crisis enter neither D nor the shifted calendars."""
+    shift_test = script("11_crisis_calm_tests").shift_test
+    gap, crisis = gap_and_calendar
+    crisis[20:45] = np.nan
+    d, p, p_far = shift_test(gap, crisis)
+    changed = gap.copy()
+    changed[20:45] = 1000
+    d_changed, p_changed, p_far_changed = shift_test(changed, crisis)
+    np.testing.assert_array_equal(d_changed, d)
+    assert len(d) == 175
+    assert (p_changed, p_far_changed) == (p, p_far)
+
+
 def test_ols_gap_identity(script, gap_and_calendar):
     """The slope on the crisis dummy equals D, also when the weeks of a crisis are removed."""
     module = script("11_crisis_calm_tests")

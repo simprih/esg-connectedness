@@ -60,8 +60,9 @@ correlation_nll <- function(p) {
   }
   value
 }
-restarts <- parallel::mclapply(dcc_check_starts, function(start) optim(start, correlation_nll),
-                               mc.cores = length(dcc_check_starts))
+restarts <- parallel::mclapply(dcc_check_starts, function(start) {
+  optim(start, correlation_nll, control = dcc_check_control)
+}, mc.cores = length(dcc_check_starts))
 restart_gap <- max(abs(sapply(restarts, `[[`, "par") - joint[, 1]))
 stopifnot(restart_gap < dcc_check_tolerance)
 

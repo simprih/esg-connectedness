@@ -34,3 +34,4 @@ output/
 *.rds
 .venv/
 __pycache__/
+data/synthetic/

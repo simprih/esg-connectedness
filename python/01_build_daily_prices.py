@@ -1,6 +1,7 @@
 """Build the daily price tables (17 assets, USD) from the raw MSCI and Bloomberg exports."""
 
 import pandas as pd
+
 import config
 
 

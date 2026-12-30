@@ -172,16 +172,22 @@ ASSET_LABELS = {"usa": "USA", "usa_esg": "USA ESG", "europe": "EUR", "europe_esg
                 "us_treasuries": "UST", "euro_govt_bonds": "EGB", "dxy": "DXY"}
 CRISIS_LABELS = {"euro_debt": "Euro debt", "china": "China", "covid": "COVID-19", "ukraine": "Ukraine", "tariffs": "Tariffs"}
 
-# Figure colors: validated two-series categorical palette (parent, ESG) and neutral chart chrome
-COLORS = {"parent": "#2a78d6", "parent_light": "#84b9f3", "parent_dark": "#134a86", "esg": "#eb6834",
-          "ink": "#0b0b0b", "ink_secondary": "#52514e", "muted": "#898781", "grid": "#e1e0d9",
-          "baseline": "#c3c2b7", "crisis": "#ecebe6"}
+# Figure colors: blue is the main series (or the parent), orange the first comparison (or the ESG index). Red and black are for
+# further series. Everything else is a neutral grey
+COLORS = {"parent": "#174BD7", "parent_light": "#8FAAF0", "esg": "#E66500",
+          "red": "#D62728", "ink": "#000000", "ink_secondary": "#404040", "muted": "#6E6E6E", "grid": "#E6E6E6",
+          "baseline": "#BFBFBF", "crisis": "#E9E9E9"}
 
-# Paper figures (python/26): printed size in inches, so that LaTeX inserts them without scaling
+# Paper figures (python/26): printed size in inches, so that LaTeX inserts them without scaling. Widths and sizes in points
 FIGURE_WIDTH = 6.3
 FIGURE_HALF_WIDTH = 3.1
 FIGURE_FONT_SIZE = 8
 FIGURE_FONTS = ["Arial", "Liberation Sans", "DejaVu Sans"]  # the first one installed
+FIGURE_LINE = 0.9  # data
+FIGURE_THIN_LINE = 0.6  # axes and reference lines
+FIGURE_GRID_LINE = 0.5
+FIGURE_MARKER = 2.6  # observations along a curve
+FIGURE_ESTIMATE = 3.6  # isolated point estimates
 
 # Rename by name, never by position: column order differs between MSCI lots
 MSCI_COLUMNS = {

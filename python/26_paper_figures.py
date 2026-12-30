@@ -9,7 +9,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap, to_rgb
+from matplotlib.dates import YearLocator
 from matplotlib.patches import Rectangle
+from matplotlib.ticker import MultipleLocator, NullLocator
 
 import config
 
@@ -25,16 +27,21 @@ ASSETS = list(config.ASSET_LABELS)
 PAIRS = list(config.TWINS.values())
 PAIR_NAMES = [config.PAIR_LABELS[p] for p in PAIRS]
 BLUES = LinearSegmentedColormap.from_list("blues", ["white", C["parent"]])
-DIVERGING = LinearSegmentedColormap.from_list("diverging", [C["esg"], "white", C["parent"]])
+DIVERGING = LinearSegmentedColormap.from_list("diverging", [C["red"], "white", C["parent"]])
 
 plt.rcParams.update({
     "font.family": "sans-serif", "font.sans-serif": config.FIGURE_FONTS, "font.size": config.FIGURE_FONT_SIZE,
     "axes.labelsize": config.FIGURE_FONT_SIZE, "xtick.labelsize": config.FIGURE_FONT_SIZE,
-    "ytick.labelsize": config.FIGURE_FONT_SIZE, "legend.fontsize": config.FIGURE_FONT_SIZE, "legend.frameon": False,
-    "text.color": C["ink"], "axes.labelcolor": C["ink_secondary"], "xtick.color": C["ink_secondary"],
-    "ytick.color": C["ink_secondary"], "axes.edgecolor": C["baseline"], "axes.linewidth": 0.8,
-    "xtick.major.size": 3, "ytick.major.size": 3, "axes.spines.top": False, "axes.spines.right": False,
-    "axes.axisbelow": True, "grid.color": C["grid"], "grid.linewidth": 0.6, "pdf.fonttype": 42,
+    "ytick.labelsize": config.FIGURE_FONT_SIZE, "legend.fontsize": config.FIGURE_FONT_SIZE, "legend.frameon": True,
+    "legend.edgecolor": C["baseline"], "legend.framealpha": 1, "legend.fancybox": True,
+    "patch.linewidth": config.FIGURE_GRID_LINE,
+    "text.color": C["ink"], "axes.labelcolor": C["ink"], "xtick.color": C["ink"], "ytick.color": C["ink"],
+    "axes.edgecolor": C["ink"],
+    "axes.linewidth": config.FIGURE_THIN_LINE, "xtick.major.width": config.FIGURE_THIN_LINE,
+    "ytick.major.width": config.FIGURE_THIN_LINE, "xtick.major.size": 3, "ytick.major.size": 3,
+    "xtick.minor.width": config.FIGURE_GRID_LINE, "xtick.minor.size": 2, "lines.linewidth": config.FIGURE_LINE,
+    "lines.markersize": config.FIGURE_MARKER,
+    "axes.axisbelow": True, "grid.color": C["grid"], "grid.linewidth": config.FIGURE_GRID_LINE, "pdf.fonttype": 42,
 })
 
 
@@ -80,9 +87,10 @@ def shade_crises(ax, weeks, labels=True):
         # After the training weeks, a single week of the euro-area crisis is left: no room for its name
         if labels and end - start > pd.Timedelta(weeks=2):
             ax.text(start + (end - start) / 2, 1.01, config.CRISIS_LABELS[name], ha="center", va="bottom",
-                    color=C["ink_secondary"], transform=ax.get_xaxis_transform())
-    ax.margins(x=0)
-    ax.grid(axis="y")
+                    transform=ax.get_xaxis_transform())
+    ax.margins(x=0.015)
+    ax.xaxis.set_minor_locator(YearLocator())
+    ax.grid()
 
 
 def beside(ax, y, text, points=6, **kwargs):
@@ -92,7 +100,19 @@ def beside(ax, y, text, points=6, **kwargs):
 
 
 def panel_letter(ax, letter):
-    ax.text(0, 1.01, f"({letter})", ha="right", va="bottom", transform=ax.transAxes)
+    ax.text(0, 1.01, f"({letter})", ha="left", va="bottom", transform=ax.transAxes)
+
+
+def zero_line(draw):
+    """Reference line at zero; draw is ax.axhline or ax.axvline."""
+    draw(0, color=C["ink"], lw=config.FIGURE_THIN_LINE, zorder=1.5)  # above the bands, below the data
+
+
+def interval(ax, y, estimate, low, high, average=False):
+    """Point estimate with its confidence interval; the average is a black diamond."""
+    ax.errorbar(estimate, y, xerr=[[estimate - low], [high - estimate]], fmt="D" if average else "o",
+                ms=config.FIGURE_ESTIMATE, color=C["ink"] if average else C["parent"], elinewidth=config.FIGURE_LINE,
+                capsize=2, capthick=config.FIGURE_LINE)
 
 
 def same_pair(i, j):
@@ -106,12 +126,12 @@ def draw_matrix(ax, text, colors):
         rgb = np.array(to_rgb(colors[i, j]))
         luminance = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4) @ [0.2126, 0.7152, 0.0722]
         ax.add_patch(Rectangle((j, i), 1, 1, facecolor=rgb, edgecolor="white", lw=0.8))
-        ax.text(j + 0.5, i + 0.5, label, ha="center", va="center_baseline", color="white" if luminance < 0.25 else C["ink"])
+        ax.text(j + 0.5, i + 0.5, label, ha="center", va="center_baseline", color="white" if luminance < 0.18 else C["ink"])
     for i in range(0, 2 * len(PAIRS), 2):
         ax.add_patch(Rectangle((i, i), 2, 2, fill=False, edgecolor=C["ink"], lw=1))
     ax.set(xlim=(0, text.shape[1]), ylim=(text.shape[0], 0), aspect="equal")
     ax.spines[:].set_visible(False)
-    ax.tick_params(length=0, labelcolor=C["ink"])
+    ax.tick_params(length=0)
 
 
 def fig_correlations():
@@ -137,26 +157,27 @@ def fig_correlations():
 def fig_pairs_overview():
     volatility = 100 * np.exp(read(config.WEEKLY_LOG_RV_FILE, config.PROCESSED_DIR))
     returns = 100 * read(config.WEEKLY_RETURNS_FILE, config.PROCESSED_DIR)
-    fig, (top, bottom) = figure(4.3, nrows=2, height_ratios=[1.15, 1])
+    fig, (top, bottom) = figure(4.6, nrows=2, height_ratios=[1.35, 1])
     shade_crises(top, volatility.index)
-    top.plot(volatility[PAIRS].mean(axis=1), color=C["parent"], lw=2, label="Parent indices")
-    top.plot(volatility[list(config.TWINS)].mean(axis=1), color=C["esg"], lw=0.8, label="ESG indices")
+    top.plot(volatility[PAIRS].mean(axis=1), color=C["parent"], lw=1.1, label="Parent indices")
+    top.plot(volatility[list(config.TWINS)].mean(axis=1), color=C["esg"], lw=0.5, label="ESG indices")
     top.set(yscale="log", ylabel="Weekly realised volatility (%)", yticks=[1, 2, 5, 10], yticklabels=["1", "2", "5", "10"])
-    top.minorticks_off()
-    fig.legend(*top.get_legend_handles_labels(), loc="outside upper right", ncol=2)
+    top.yaxis.set_minor_locator(NullLocator())
+    top.set_ylim(0.38, 14)
+    top.legend(loc="lower left", ncol=2)
     panel_letter(top, "a")
     stats = []
     for esg, parent in config.TWINS.items():
         low, q1, med, q3, high = np.percentile(returns[esg] - returns[parent], [1, 25, 50, 75, 99])
         stats.append({"whislo": low, "q1": q1, "med": med, "q3": q3, "whishi": high, "label": config.PAIR_LABELS[parent]})
-    line = {"color": C["ink_secondary"], "lw": 1}
-    bottom.bxp(stats, orientation="horizontal", widths=0.5, showfliers=False, patch_artist=True, whiskerprops=line,
-               capprops=line, medianprops={"color": C["ink"], "lw": 1.4},
-               boxprops={"facecolor": C["parent_light"], "edgecolor": C["ink_secondary"], "lw": 0.8})
-    bottom.axvline(0, color=C["baseline"], lw=0.8, zorder=0)
+    line = {"color": C["ink"], "lw": config.FIGURE_THIN_LINE}
+    bottom.bxp(stats, orientation="horizontal", widths=0.45, showfliers=False, patch_artist=True, whiskerprops=line,
+               capprops=line, medianprops={"color": C["ink"], "lw": config.FIGURE_LINE},
+               boxprops={"facecolor": C["parent_light"], "edgecolor": C["ink"], "lw": config.FIGURE_THIN_LINE})
+    zero_line(bottom.axvline)
     bottom.invert_yaxis()
     bottom.grid(axis="x")
-    bottom.tick_params(axis="y", length=0, labelcolor=C["ink"])
+    bottom.tick_params(axis="y", length=0)
     bottom.set_xlabel("Weekly return of the ESG index minus its parent (pp)")
     panel_letter(bottom, "b")
     save(fig, "fig_pairs_overview")
@@ -180,21 +201,21 @@ def fig_decomposition():
     y = [i + 0.45 * (i // 2) for i in range(len(rows))]
     fig, ax = figure(4.2)
     left = np.zeros(len(rows))
-    for part, color in zip(shares.columns, [C["baseline"], C["muted"], C["parent"], C["parent_light"]]):
+    for part, color in zip(shares.columns, [C["grid"], C["baseline"], C["parent"], C["parent_light"]]):
         width = np.array([values[part] for _, values in rows])
-        ax.barh(y, width, left=left, height=0.82, color=color, edgecolor="white", lw=1.2, label=part)
+        ax.barh(y, width, left=left, height=0.82, color=color, edgecolor="white", lw=0.8, label=part)
         for yi, start, w in zip(y, left, width):
             ax.text(start + w / 2, yi, f"{w:.1f}", ha="center", va="center_baseline",
                     color="white" if color == C["parent"] else C["ink"])
         left += width
     for yi, (_, values) in zip(y, rows):
-        beside(ax, yi, f"{values.iloc[2:].sum():.2f}", fontweight="bold")
+        beside(ax, yi, f"{values.iloc[2:].sum():.2f}")
     beside(ax, -1.05, "FROM\nexcl. twin")
     ax.set_yticks(y, [label for label, _ in rows])
     ax.set(xlim=(0, 100), ylim=(y[-1] + 0.6, -0.6), xlabel="Share of the forecast error variance (%)")
-    ax.tick_params(axis="y", length=0, labelcolor=C["ink"])
-    ax.spines["left"].set_visible(False)
-    ax.legend(loc="lower left", bbox_to_anchor=(0, 1), ncol=4, handlelength=1, handleheight=1, columnspacing=1.4)
+    ax.tick_params(axis="y", length=0)
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.01), borderaxespad=0, ncol=4, handlelength=1, handleheight=1,
+              columnspacing=1.4)
     save(fig, "fig_decomposition")
 
 
@@ -203,24 +224,21 @@ def fig_static_forest():
     gaps = gaps[gaps.block_length == config.STATIC_BLOCK_LENGTH].set_index("pair")
     rows = PAIRS + ["mean"]
     y = np.array([0, 1, 2, 3, 4, 5.4])
-    fig, ax = figure(2.5)
-    ax.axvline(0, color=C["ink_secondary"], lw=0.8)
+    fig, ax = figure(2.3)
+    zero_line(ax.axvline)
     for yi, name in zip(y, rows):
         g = gaps.loc[name]
         average = name == "mean"
-        ax.plot([g.ci_low, g.ci_high], [yi, yi], color=C["ink"] if average else C["parent"], lw=1.6)
-        ax.plot(g.gap, yi, "D" if average else "o", ms=6, color=C["ink"] if average else C["parent"])
-        weight = "bold" if average else "normal"
-        beside(ax, yi, f"{signed(g.gap)}  [{signed(g.ci_low)}; {signed(g.ci_high)}]", fontweight=weight)
+        interval(ax, yi, g.gap, g.ci_low, g.ci_high, average)
+        beside(ax, yi, f"{signed(g.gap)}  [{signed(g.ci_low)}; {signed(g.ci_high)}]")
         # A single test for the average: nothing to adjust
-        beside(ax, yi, f"{g.p_value:.3f} (raw)" if average else f"{g.p_holm:.3f}", points=96, fontweight=weight)
-    beside(ax, -1, "Gap [95% interval]", color=C["ink_secondary"])
-    beside(ax, -1, "Holm p-value", points=96, color=C["ink_secondary"])
-    ax.axhline(4.7, color=C["baseline"], lw=0.6)
+        beside(ax, yi, f"{g.p_value:.3f} (raw)" if average else f"{g.p_holm:.3f}", points=96)
+    beside(ax, -1, "Gap [95% interval]")
+    beside(ax, -1, "Holm p-value", points=96)
+    ax.axhline(4.7, color=C["baseline"], lw=config.FIGURE_THIN_LINE)
     ax.set_yticks(y, PAIR_NAMES + ["Average"])
     ax.set(ylim=(6, -0.6), xlabel="FROM excluding the twin, ESG minus parent (pp)")
-    ax.tick_params(axis="y", length=0, labelcolor=C["ink"])
-    ax.spines["left"].set_visible(False)
+    ax.tick_params(axis="y", length=0)
     ax.grid(axis="x")
     save(fig, "fig_static_forest")
 
@@ -259,11 +277,12 @@ def fig_tci_gap():
     fig, (top, bottom) = figure(3.9, nrows=2, sharex=True)
     shade_crises(top, measures.index)
     shade_crises(bottom, measures.index, labels=False)
-    top.plot(measures.tci, color=C["parent"], lw=1.2)
+    top.plot(measures.tci, color=C["parent"])
     top.set_ylabel("Total connectedness (%)")
-    bottom.axhline(0, color=C["ink_secondary"], lw=0.8)
-    bottom.plot(measures.delta_mean, color=C["parent"], lw=1.2)
+    zero_line(bottom.axhline)
+    bottom.plot(measures.delta_mean, color=C["parent"])
     bottom.set_ylabel("ESG minus parent (pp)")
+    fig.align_ylabels()
     panel_letter(top, "a")
     panel_letter(bottom, "b")
     save(fig, "fig_tci_gap")
@@ -273,18 +292,19 @@ def fig_crisis_calm():
     table = read(config.TVP_DELTA_CRISIS_FILE, spec=config.TVP_MAIN_SPEC)
     y = np.array([0, 1, 2, 3, 4, 5.3])
     fig, ax = figure(2.8, config.FIGURE_HALF_WIDTH)
-    ax.axvline(0, color=C["ink_secondary"], lw=0.8)
-    ax.hlines(y, table.calm, table.crisis, color=C["baseline"], lw=2)
-    ax.plot(table.calm, y, "o", ms=6, color="white", markeredgecolor=C["ink_secondary"], markeredgewidth=1.2,
+    zero_line(ax.axvline)
+    ax.hlines(y, table.calm, table.crisis, color=C["baseline"], lw=1.2)
+    ax.plot(table.calm, y, "o", ms=config.FIGURE_ESTIMATE, color="white", markeredgecolor=C["ink"], markeredgewidth=0.8,
             label="Calm weeks")
-    ax.plot(table.crisis, y, "o", ms=6, color=C["parent"], label="Crisis weeks")
-    ax.axhline(4.65, color=C["baseline"], lw=0.6)
+    ax.plot(table.crisis, y, "o", ms=config.FIGURE_ESTIMATE, color=C["parent"], label="Crisis weeks")
+    ax.axhline(4.65, color=C["baseline"], lw=config.FIGURE_THIN_LINE)
     ax.set_yticks(y, PAIR_NAMES + ["Average"])
     ax.set(ylim=(5.8, -0.6), xlabel="Mean ESG–parent gap (pp)")
-    ax.tick_params(axis="y", length=0, labelcolor=C["ink"])
-    ax.spines["left"].set_visible(False)
+    ax.tick_params(axis="y", length=0)
     ax.grid(axis="x")
-    fig.legend(*ax.get_legend_handles_labels(), loc="outside upper center", ncol=2, handletextpad=0.2, columnspacing=1.2)
+    ax.legend(loc="upper left", handletextpad=0.2)
+    # Same height above the frame as the labels of fig_shift_distribution, printed beside this figure
+    ax.set_title(" ", fontsize=config.FIGURE_FONT_SIZE, pad=2.7)
     save(fig, "fig_crisis_calm")
 
 
@@ -293,13 +313,13 @@ def fig_shift_distribution():
     d, _, _ = tests.shift_test(gap, crisis)
     threshold = tests.critical_value(d)
     fig, ax = figure(2.8, config.FIGURE_HALF_WIDTH)
-    ax.hist(d, bins=40, color=C["parent_light"], edgecolor="white", linewidth=0.5)
+    ax.hist(d, bins=40, color=C["parent_light"], edgecolor=C["parent"], linewidth=0.4)
     for x in (-threshold, threshold):
-        ax.axvline(x, color=C["ink_secondary"], lw=1, dashes=(5, 3))
-        ax.text(x, 1.01, signed(x), ha="center", va="bottom", color=C["ink_secondary"], transform=ax.get_xaxis_transform())
-    ax.axvline(d[0], color=C["ink"], lw=1.4)
-    ax.text(d[0], 1.09, f"observed D = {signed(d[0])}", ha="center", va="bottom", transform=ax.get_xaxis_transform())
-    ax.grid(axis="y")
+        ax.axvline(x, color=C["ink"], lw=config.FIGURE_THIN_LINE, dashes=(5, 3))
+        ax.text(x, 1.01, signed(x), ha="center", va="bottom", transform=ax.get_xaxis_transform())
+    ax.axvline(d[0], color=C["red"], lw=1.1)
+    ax.text(d[0], 1.01, f"D = {signed(d[0])}", ha="center", va="bottom", transform=ax.get_xaxis_transform())
+    ax.grid()
     ax.set(xlabel="D(s), shifted calendars (pp)", ylabel="Number of shifts")
     save(fig, "fig_shift_distribution")
 
@@ -309,14 +329,14 @@ def fig_power():
     curves = read(config.POWER_CURVES_FILE)
     summary = read(config.POWER_SUMMARY_FILE).set_index("specification")
     fig, ax = figure(2.9)
-    styles = {power.MAIN: (C["parent"], 2, "Estimated gap, crises placed at every date"),
-              power.SIMULATED: (C["esg"], 1.4, f"{config.TEST_B_DRAWS} samples with constant parameters")}
-    for name, (color, width, label) in styles.items():
+    styles = {power.MAIN: (C["parent"], "Estimated gap, crises placed at every date"),
+              power.SIMULATED: (C["esg"], f"{config.TEST_B_DRAWS} samples with constant parameters")}
+    for name, (color, label) in styles.items():
         curve = curves[curves.specification == name]
-        ax.plot(curve.effect, 100 * curve.power, color=color, lw=width, label=label)
+        ax.plot(curve.effect, 100 * curve.power, color=color, label=label)
     for level, text in ((100 * config.TEST_ALPHA, "5% level"), (100 * config.POWER_TARGET, "80% power")):
-        ax.axhline(level, color=C["ink_secondary"], lw=0.8, dashes=(5, 3))
-        beside(ax, level, text, color=C["ink_secondary"])
+        ax.axhline(level, color=C["ink"], lw=config.FIGURE_THIN_LINE, dashes=(5, 3))
+        ax.annotate(text, (1.49, level), xytext=(0, 3), textcoords="offset points", ha="right")
     main = curves[curves.specification == power.MAIN]
     right, left = {"xytext": (8, -3), "va": "top"}, {"xytext": (-7, 4), "ha": "right"}
     points = [(abs(summary.D[power.MAIN]), " (observed D)", right),
@@ -324,12 +344,12 @@ def fig_power():
               (summary.mde[power.MAIN], "", left)]
     for x, meaning, side in points:
         y = 100 * np.interp(x, main.effect, main.power)
-        ax.plot(x, y, "o", ms=6, color=C["parent"], markeredgecolor="white", markeredgewidth=1)
+        ax.plot(x, y, "o", ms=config.FIGURE_ESTIMATE, color=C["parent"])
         ax.annotate(f"{x:.2f} pp{meaning}: {y:.0f}%", (x, y), textcoords="offset points", **side)
     ax.set(xlim=(0, 1.5), ylim=(0, 102), xlabel="Change in the gap added to the crisis weeks, in absolute value (pp)",
            ylabel="Rejections at the 5% level (%)")
-    ax.grid(axis="y")
-    fig.legend(*ax.get_legend_handles_labels(), loc="outside upper left", ncol=2)
+    ax.grid()
+    ax.legend(loc="lower right", bbox_to_anchor=(0.995, 0.14))
     save(fig, "fig_power")
 
 
@@ -337,8 +357,8 @@ def fig_dcc_gap():
     gap = read(config.DCC_MEASURES_FILE, spec=config.DCC_MAIN_SPEC).delta_mean.loc[tested_weeks().index]
     fig, ax = figure(2.3)
     shade_crises(ax, gap.index)
-    ax.axhline(0, color=C["ink_secondary"], lw=0.8)
-    ax.plot(gap, color=C["parent"], lw=1.2)
+    zero_line(ax.axhline)
+    ax.plot(gap, color=C["parent"])
     ax.set_ylabel("ESG minus parent correlation")
     save(fig, "fig_dcc_gap")
 
@@ -349,8 +369,8 @@ def fig_pair_gaps():
     fig, axes = figure(5.2, nrows=3, ncols=2, sharex=True, sharey=True)
     for ax, (column, label) in zip(axes.flat, panels):
         shade_crises(ax, measures.index, labels=False)
-        ax.axhline(0, color=C["ink_secondary"], lw=0.8)
-        ax.plot(measures[column], color=C["parent"], lw=1)
+        zero_line(ax.axhline)
+        ax.plot(measures[column], color=C["parent"], lw=0.8)
         ax.text(0, 1.01, label, va="bottom", transform=ax.transAxes)
     for ax in axes[:, 0]:
         ax.set_ylabel("ESG minus parent (pp)")
@@ -360,13 +380,13 @@ def fig_pair_gaps():
 def fig_tvp_rolling():
     tvp = read(config.TVP_MEASURES_FILE, spec=config.TVP_MAIN_SPEC).delta_mean
     fig, axes = figure(4.6, nrows=len(config.ROLLING_WINDOWS), sharex=True, sharey=True)
-    for i, (ax, window) in enumerate(zip(axes, sorted(config.ROLLING_WINDOWS))):
+    for i, (ax, window, letter) in enumerate(zip(axes, sorted(config.ROLLING_WINDOWS), "abc")):
         rolling = read(config.ROLLING_MEASURES_FILE, window=window).delta_mean
         shade_crises(ax, tvp.index, labels=i == 0)
-        ax.axhline(0, color=C["ink_secondary"], lw=0.8)
-        ax.plot(tvp, color=C["parent"], lw=1, label="TVP-VAR(1)")
-        ax.plot(rolling[rolling.index >= tvp.index[0]], color=C["esg"], lw=1.2, label="Rolling VAR(1)")
-        ax.text(0.005, 0.03, f"{window}-week windows", va="bottom", transform=ax.transAxes)
+        zero_line(ax.axhline)
+        ax.plot(tvp, color=C["parent"], lw=0.7, label="TVP-VAR(1)")
+        ax.plot(rolling[rolling.index >= tvp.index[0]], color=C["esg"], lw=1.1, label="Rolling VAR(1)")
+        ax.text(0, 1.01, f"({letter}) {window}-week windows", va="bottom", transform=ax.transAxes)
     axes[1].set_ylabel("ESG minus parent, average of the five pairs (pp)")
     fig.legend(*axes[0].get_legend_handles_labels(), loc="outside upper right", ncol=2)
     save(fig, "fig_tvp_rolling")
@@ -381,24 +401,24 @@ def fig_specifications():
     names = ["Static VAR(4)", *summary.index.str.replace("package demeaning", "demeaned series")]
     y = np.arange(len(names))
     fig, (left, right) = figure(2.7, ncols=2, sharey=True, width_ratios=[1, 1.25])
-    left.hlines([0, 1], [static.ci_low, test_b.full_period_ci_low], [static.ci_high, test_b.full_period_ci_high],
-                color=C["parent"], lw=1.6)
-    left.plot([static.gap, *summary.delta_mean], y, "o", ms=6, color=C["parent"])
+    interval(left, 0, static.gap, static.ci_low, static.ci_high)
+    interval(left, 1, summary.delta_mean.iloc[0], test_b.full_period_ci_low, test_b.full_period_ci_high)
+    left.plot(summary.delta_mean.iloc[1:], y[2:], "o", ms=config.FIGURE_ESTIMATE, color=C["parent"])
     left.set_xlabel("Mean gap over the whole period (pp)")
-    right.barh(y[1:], 2 * summary.critical_value, left=-summary.critical_value, height=0.6, color=C["crisis"])
-    right.plot(summary.D, y[1:], "o", ms=6, color=C["parent"])
+    right.barh(y[1:], 2 * summary.critical_value, left=-summary.critical_value, height=0.6, color=C["grid"])
+    right.set_xlim(1.08 * summary.critical_value.max() * np.array([-1, 1]))
+    right.plot(summary.D, y[1:], "o", ms=config.FIGURE_ESTIMATE, color=C["parent"])
     for yi, p in zip(y[1:], summary.p_A):
         beside(right, yi, f"p = {p:.3f}")
-    right.text(0, 0, "one estimate for the whole period", ha="center", va="center_baseline", color=C["ink_secondary"],
+    right.text(0, 0, "one estimate for the whole period", ha="center", va="center_baseline",
                bbox={"facecolor": "white", "edgecolor": "none", "pad": 2})
     right.set_xlabel("D, crisis minus calm (pp)")
     left.set_yticks(y, names)
     left.set_ylim(len(names) - 0.4, -0.6)
     for ax, letter in ((left, "a"), (right, "b")):
-        ax.axvline(0, color=C["ink_secondary"], lw=0.8)
+        zero_line(ax.axvline)
         ax.grid(axis="x")
-        ax.tick_params(axis="y", length=0, labelcolor=C["ink"])
-        ax.spines["left"].set_visible(False)
+        ax.tick_params(axis="y", length=0)
         panel_letter(ax, letter)
     save(fig, "fig_specifications")
 
@@ -414,16 +434,13 @@ def fig_gap_sources():
         gaps = breakdown[breakdown.measure == measure].set_index("pair").loc[PAIRS + ["mean"]]
         for yi, (name, g) in zip(y, gaps.iterrows()):
             average = name == "mean"
-            color = C["ink"] if average else C["parent"]
-            ax.plot([g.ci_low, g.ci_high], [yi, yi], color=color, lw=1.6)
-            ax.plot(g.estimate, yi, "D" if average else "o", ms=6, color=color)
-            beside(ax, yi, signed(g.estimate), fontweight="bold" if average else "normal")
-        ax.axvline(0, color=C["ink_secondary"], lw=0.8)
-        ax.axhline(4.7, color=C["baseline"], lw=0.6)
+            interval(ax, yi, g.estimate, g.ci_low, g.ci_high, average)
+            beside(ax, yi, signed(g.estimate))
+        zero_line(ax.axvline)
+        ax.axhline(4.7, color=C["baseline"], lw=config.FIGURE_THIN_LINE)
         ax.set_xlabel(label)
         ax.set_ylim(6, -0.6)
-        ax.tick_params(axis="y", length=0, labelcolor=C["ink"])
-        ax.spines["left"].set_visible(False)
+        ax.tick_params(axis="y", length=0)
         ax.grid(axis="x")
         panel_letter(ax, letter)
     axes[0].set_yticks(y, PAIR_NAMES + ["Average"])
@@ -436,20 +453,22 @@ def fig_error_autocorrelation():
     lags = np.arange(1, acf.shape[1] + 1)
     band = 1.96 / np.sqrt(len(read(config.TVP_MEASURES_FILE, spec=config.TVP_MAIN_SPEC)))
     fig, (left, right) = figure(2.6, ncols=2, sharey=True)
-    lines = {left: [(("observed", 1), C["parent"], "Estimated"), (("var4", 1), C["esg"], "Simulated, 4 true lags"),
-                    (("var1", 1), C["muted"], "Simulated, 1 true lag")],
-             right: [(("observed", 1), C["parent"], "1 lag"), (("observed", 2), C["parent_light"], "2 lags"),
-                     (("observed", 4), C["parent_dark"], "4 lags")]}
+    # One color per series over the two panels; the markers keep them apart in black and white
+    lines = {left: [(("observed", 1), C["parent"], "-o", "Estimated"), (("var4", 1), C["esg"], "-s", "Simulated, 4 true lags"),
+                    (("var1", 1), C["muted"], "-^", "Simulated, 1 true lag")],
+             right: [(("observed", 1), C["parent"], "-o", "1 lag"), (("observed", 2), C["red"], "-s", "2 lags"),
+                     (("observed", 4), C["ink"], "-^", "4 lags")]}
     for (ax, series), letter in zip(lines.items(), "ab"):
-        ax.axhspan(-band, band, color=C["crisis"], lw=0)
-        ax.axhline(0, color=C["baseline"], lw=0.8)
-        for key, color, label in series:
-            ax.plot(lags, acf.loc[key], "-o", color=color, lw=1.6, ms=4, label=label)
-        ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=1, handlelength=1.5)
+        ax.axhspan(-band, band, color=C["crisis"], lw=0, zorder=0)
+        zero_line(ax.axhline)
+        for key, color, style, label in series:
+            ax.plot(lags, acf.loc[key], style, color=color, label=label)
+        ax.legend(loc="lower right", handlelength=2, labelspacing=0.3, borderaxespad=0.6)
         ax.set_xticks(lags)
         ax.set_xlabel("Lag (weeks)")
-        ax.grid(axis="y")
+        ax.grid()
         panel_letter(ax, letter)
+    left.yaxis.set_major_locator(MultipleLocator(0.05))
     left.set_ylabel("Average autocorrelation")
     save(fig, "fig_error_autocorrelation")
 
@@ -459,28 +478,32 @@ def fig_sensitivity():
     table = read(config.SENS_TESTS_FILE)
     test_b = read(config.TEST_B_RESULTS_FILE, draws=config.TEST_B_DRAWS).set_index("series").loc["mean"]
     kappa1, kappa2 = sorted(table.kappa1.unique()), sorted(table.kappa2.unique())
-    shades = dict(zip(kappa2, (C["parent_light"], C["parent"], C["parent_dark"])))
+    # Blue for the value of the main model
+    styles = dict(zip(kappa2, ((C["esg"], "s"), (C["parent"], "o"), (C["ink"], "^"))))
     fig, axes = figure(2.6, ncols=3, sharex=True, sharey=True)
     for ax, nlag, letter in zip(axes, sorted(table.nlag.unique()), "abc"):
-        ax.axvspan(test_b.full_period_ci_low, test_b.full_period_ci_high, color=C["crisis"], lw=0)
-        ax.axvline(0, color=C["ink_secondary"], lw=0.8)
+        ax.axvspan(test_b.full_period_ci_low, test_b.full_period_ci_high, color=C["crisis"], lw=0, zorder=0)
+        zero_line(ax.axvline)
         for row in table[table.nlag == nlag].itertuples():
             y = kappa1.index(row.kappa1) + 0.22 * (kappa2.index(row.kappa2) - 1)
             stable = row.unstable_after == 0
-            shade = shades[row.kappa2]
-            ax.plot(row.delta_mean, y, "o", ms=5, color=shade, markerfacecolor=shade if stable else "white")
+            color, marker = styles[row.kappa2]
+            ax.plot(row.delta_mean, y, marker, ms=3.2, color=color, markerfacecolor=color if stable else "white",
+                    markeredgewidth=0.8)
             if row.is_main:
-                ax.plot(row.delta_mean, y, "o", ms=10, color=C["ink"], markerfacecolor="none")
+                ax.plot(row.delta_mean, y, "o", ms=8, color=C["ink"], markerfacecolor="none", markeredgewidth=0.8)
         ax.set_xlabel(f"Mean gap, {nlag} lag{'s' if nlag > 1 else ''} (pp)")
-        ax.grid(axis="x")
+        ax.grid()
         panel_letter(ax, letter)
     axes[0].set_yticks(range(len(kappa1)), [f"{k:g}" for k in kappa1])
     axes[0].set_ylim(len(kappa1) - 0.5, -0.5)
     axes[0].set_ylabel("Coefficient forgetting factor")
-    handles = [plt.Line2D([], [], marker="o", ls="", ms=5, color=color, label=f"{k:g}") for k, color in shades.items()]
-    handles.append(plt.Line2D([], [], marker="o", ls="", ms=5, color=C["parent"], markerfacecolor="white",
-                              label="some unstable weeks"))
-    handles.append(plt.Line2D([], [], marker="o", ls="", ms=9, color=C["ink"], markerfacecolor="none", label="main model"))
+    handles = [plt.Line2D([], [], marker=marker, ls="", ms=3.2, color=color, label=f"{k:g}")
+               for k, (color, marker) in styles.items()]
+    handles.append(plt.Line2D([], [], marker="o", ls="", ms=3.2, color=C["muted"], markerfacecolor="white",
+                              markeredgewidth=0.8, label="some unstable weeks"))
+    handles.append(plt.Line2D([], [], marker="o", ls="", ms=8, color=C["ink"], markerfacecolor="none",
+                              markeredgewidth=0.8, label="main model"))
     fig.legend(handles=handles, title="Covariance forgetting factor", loc="outside upper left", ncol=5, handletextpad=0.2,
                alignment="left")
     save(fig, "fig_sensitivity")
